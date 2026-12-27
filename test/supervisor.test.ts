@@ -1,5 +1,6 @@
 /** Starts and stops real processes through the engine, with a small Java program in place of Minecraft. */
 import { execFileSync } from 'node:child_process'
+import { existsSync } from 'node:fs'
 import * as fs from 'node:fs/promises'
 import * as os from 'node:os'
 import * as path from 'node:path'
@@ -115,7 +116,8 @@ describe('running several clients', () => {
     await e.stopAll()
     expect(phases(e)).toEqual(names.map((n) => `${n}:stopped`))
     await until(() => !s.some(alive), 'every process gone')
-    for (const x of s) expect(await exists(path.join(e.paths.session(x.id), 'natives'))).toBe(false)
+    // Cleaning up comes right after the state change, and Windows may hold a file for a moment longer.
+    await until(() => !s.some((x) => existsSync(path.join(e.paths.session(x.id), 'natives'))), 'natives cleaned up')
     // A folder is free again once its client has stopped.
     e.launch(seats(['Ddd'], i.id))
     await until(() => e.state().sessions.at(-1)!.phase === 'ready', 'relaunch')
