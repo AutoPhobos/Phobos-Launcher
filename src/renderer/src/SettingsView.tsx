@@ -7,7 +7,8 @@ function updateText(u: UpdateState): string {
     case 'checking': return 'Looking for a new version'
     case 'current': return 'This is the newest version.'
     case 'downloading': return `Downloading ${u.version}, ${Math.round((u.progress ?? 0) * 100)}%`
-    case 'ready': return `${u.version} is ready. It goes in when you close the launcher. Games keep running.`
+    case 'ready': return `${u.version} is ready. It goes in the next time you close or open the launcher. Games keep running.`
+    case 'installing': return `Installing ${u.version}`
     case 'manual': return `${u.version} is out. The portable launcher cannot replace itself. The installed one does.`
     case 'failed': return 'Could not reach GitHub, or the new release is still being built. Try again in a few minutes.'
     default: return ''
@@ -54,7 +55,7 @@ export function SettingsView() {
         <Switch label="Calm motion" hint="Holds the camera and everyone on the moon still." on={s.calmMotion} set={(calmMotion) => set({ calmMotion })} />
         {u.phase !== 'off' && (
           <>
-            <Switch label="Keep the launcher up to date" hint="Downloads new versions from GitHub in the background and installs them when you close the launcher." on={s.autoUpdate} set={(autoUpdate) => set({ autoUpdate })} />
+            <Switch label="Keep the launcher up to date" hint="When you open the launcher, it looks for a new version on GitHub and installs it first." on={s.autoUpdate} set={(autoUpdate) => set({ autoUpdate })} />
             <div className="update">
               {u.phase === 'ready' || u.phase === 'manual'
                 ? <Button kind="main" onClick={() => void attempt(() => api.installUpdate())}>{u.phase === 'ready' ? 'Restart now' : 'Open download page'}</Button>

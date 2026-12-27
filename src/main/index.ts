@@ -1,6 +1,7 @@
 import { app, BrowserWindow, dialog, ipcMain, Menu, net, Notification, safeStorage, shell, Tray } from 'electron'
 import * as fs from 'node:fs/promises'
 import * as path from 'node:path'
+import updater from 'electron-updater'
 import type { Api, Events } from '../shared/api.ts'
 import { DONE_PHASES, LIVE_PHASES } from '../shared/types.ts'
 import { useFetch } from '../core/download.ts'
@@ -53,6 +54,7 @@ function showWindow() {
     win.focus()
     return
   }
+  updates.opening()
   win = new BrowserWindow({
     width: 1320,
     height: 840,
@@ -254,13 +256,14 @@ function api(): Api {
     getUpdate: async () => updates.state,
     checkUpdate: () => updates.check(true),
     async installUpdate() {
-      if (updates.state.phase === 'manual') return shell.openExternal(updates.page)
+      if (updates.state.phase === 'manual') return shell.openExternal('https://github.com/AutoPhobos/Phobos-Launcher/releases/latest')
       const { sessions, jobs } = engine.state()
       // Games that are up do not need the launcher. The ones still in line would never start.
       if (sessions.some((s) => s.phase === 'queued' || s.phase === 'preparing')) throw new Error('Some games are still waiting to start. Try again once they are up.')
       if (jobs.some((j) => !j.error)) throw new Error('Something is still being installed. Try again when it is done.')
       updates.install()
     },
+    skipUpdate: async () => updates.skip(),
 
     ping: (address) => pingServer(address),
     async openFolder(kind, id = '') {
@@ -307,7 +310,16 @@ async function main() {
     }
   })
   await engine.open()
-  updates = new Updates((s) => send('update', s))
+  updates = new Updates({
+    source: WIN && app.isPackaged ? updater.autoUpdater : undefined,
+    portable: !!process.env.PORTABLE_EXECUTABLE_FILE,
+    file: path.join(app.getPath('userData'), 'update-tried.txt'),
+    busy: () => {
+      const { sessions, jobs } = engine.state()
+      return sessions.some((s) => s.phase === 'queued' || s.phase === 'preparing') || jobs.some((j) => !j.error)
+    },
+    changed: (s) => send('update', s)
+  })
   updates.automatic(engine.settings.autoUpdate)
   const handlers = api() as unknown as Record<string, (...a: unknown[]) => Promise<unknown>>
   ipcMain.handle('call', async (_e, name: string, args: unknown[]) => {

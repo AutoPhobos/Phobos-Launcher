@@ -1,6 +1,6 @@
 /**
- * Installs one version of the launcher on Windows and lets it update itself to another, once with the button and
- * once by closing it. A program in the data folder stands in for a running game and has to survive both.
+ * Installs one version of the launcher on Windows and lets it update itself to another: by just opening it, with the
+ * button, and by closing it. A program in the data folder stands in for a running game and has to survive all of them.
  *
  *   tsx test/real/update.ts <folder with the old setup> <folder with the new setup and latest.yml>
  */
@@ -24,11 +24,12 @@ const ps = (script: string) => execFileSync('powershell.exe', ['-NoProfile', '-C
 
 const wanted = /^version: (.+)$/m.exec(fs.readFileSync(path.join(newDir, 'latest.yml'), 'utf8'))![1]!.trim()
 const asked: string[] = []
+let released = false
 const server = createServer((req, res) => {
   const name = decodeURIComponent(new URL(req.url!, 'http://x').pathname.slice(1))
   asked.push(name)
   const file = path.join(newDir, path.basename(name))
-  if (!fs.existsSync(file)) return void res.writeHead(404).end()
+  if (!released || !fs.existsSync(file)) return void res.writeHead(404).end()
   res.writeHead(200, { 'content-length': fs.statSync(file).size })
   fs.createReadStream(file).pipe(res)
 })
@@ -48,8 +49,9 @@ fs.mkdirSync(path.dirname(java), { recursive: true })
 fs.copyFileSync(process.execPath, java)
 const game = spawn(java, ['-e', 'setTimeout(() => {}, 1200000)'], { detached: true, stdio: 'ignore' })
 
-/** Installs the old version and starts it. Returns a way to run code in its window. */
-async function begin() {
+/** Installs the old version and starts it. */
+async function open() {
+  fs.rmSync(path.join(process.env.APPDATA!, 'Phobos Launcher', 'update-tried.txt'), { force: true })
   const setup = fs.readdirSync(oldDir).find((f) => /Setup.*\.exe$/.test(f))!
   execFileSync(path.join(oldDir, setup), ['/S'])
   const config = path.join(home, 'resources', 'app-update.yml')
@@ -60,6 +62,12 @@ async function begin() {
   console.log('installed', version())
   if (version() === wanted) throw new Error('The old version is not older')
   spawn(exe, [`--remote-debugging-port=${PORT}`], { detached: true, stdio: 'ignore' }).unref()
+}
+
+/** The new version comes out while the old one is open. Returns a way to run code in its window. */
+async function openThenRelease() {
+  released = false
+  await open()
   const page = await until('the window', async () => {
     const list = (await (await fetch(`http://127.0.0.1:${PORT}/json/list`)).json()) as { type: string; webSocketDebuggerUrl: string }[]
     return list.find((t) => t.type === 'page')
@@ -80,6 +88,9 @@ async function begin() {
       ws.send(JSON.stringify({ id, method, params }))
     })
   const run = async (expression: string) => (await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true })).result?.value
+  await until('the launcher to open without a release', () => run(`!!document.querySelector('.top nav')`))
+  released = true
+  void run(`window.phobos.call('checkUpdate', [])`)
   try {
     await until('the update to be ready', async () => (await run(`document.querySelector('.top > .button')?.textContent`)) === `Restart to get ${wanted}`, 120)
   } catch (e) {
@@ -95,18 +106,27 @@ const survived = () => {
 }
 
 try {
-  let run = await begin()
+  released = true
+  await open()
+  await until('the new version after just opening', () => fs.existsSync(exe) && version() === wanted, 120)
+  await until('the launcher to open again', () => launcherPids())
+  survived()
+  console.log('opening: now', version(), 'and open again')
+  await sleep(3000)
+  await closeAll()
+
+  let run = await openThenRelease()
   void run(`document.querySelector('.top > .button').click()`)
-  await until('the new version after the button', () => version() === wanted)
+  await until('the new version after the button', () => fs.existsSync(exe) && version() === wanted)
   await until('the launcher to open again', () => launcherPids())
   survived()
   console.log('button: now', version(), 'and open again')
   await sleep(3000)
   await closeAll()
 
-  run = await begin()
+  run = await openThenRelease()
   void run('window.close()')
-  await until('the new version after closing', () => version() === wanted)
+  await until('the new version after closing', () => fs.existsSync(exe) && version() === wanted)
   survived()
   await sleep(4000)
   if (launcherPids()) throw new Error('It opened again although it was closed')

@@ -56,6 +56,8 @@ export interface Api {
   checkUpdate(): Promise<void>
   /** Restarts into the new version, or opens its page where the launcher cannot replace itself. */
   installUpdate(): Promise<void>
+  /** Opens the launcher without waiting for the new version. */
+  skipUpdate(): Promise<void>
 
   ping(address: string): Promise<ServerStatus>
   openFolder(kind: FolderKind, id?: string): Promise<void>

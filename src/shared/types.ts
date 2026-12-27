@@ -156,16 +156,18 @@ export interface Settings {
   /** Azure application (client) id. Empty: the built-in sign-in window. */
   azureClientId: string
   downloadConcurrency: number
-  /** Fetch new versions of the launcher and install them when it closes. */
+  /** Install new versions of the launcher when it opens. */
   autoUpdate: boolean
 }
 
 export interface UpdateState {
   /** `off`: this build cannot update itself. `manual`: there is a new version, but it has to be downloaded by hand. */
-  phase: 'off' | 'idle' | 'checking' | 'current' | 'downloading' | 'ready' | 'manual' | 'failed'
+  phase: 'off' | 'idle' | 'checking' | 'current' | 'downloading' | 'ready' | 'installing' | 'manual' | 'failed'
   version?: string
   /** 0..1 */
   progress?: number
+  /** The launcher is just being opened and waits for this. */
+  opening?: boolean
 }
 
 export interface Job {

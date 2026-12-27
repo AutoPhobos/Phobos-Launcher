@@ -11,7 +11,7 @@ Windows 10 or 11, 64-bit. Download one of these from the [newest release](../../
 - `Phobos-Launcher-Setup-…exe` installs for your user, no admin rights needed.
 - `Phobos-Launcher-Portable-…exe` runs without installing.
 
-The installed launcher keeps itself up to date: it downloads new releases in the background and installs them when you close it. Your games keep running. You can turn this off in Settings. The portable one only tells you when there is a new version.
+The installed launcher keeps itself up to date: when you open it and there is a new release, it installs that first and opens again by itself. Without a connection it just opens. A release that comes out while it is open goes in the next time you close or open it. Your games keep running. You can turn this off in Settings. The portable one only tells you when there is a new version.
 
 To try changes that are not released yet, sign in to GitHub, open the newest green run under [Actions](../../actions/workflows/build.yml) and download `phobos-launcher-windows` at the bottom of the page.
 

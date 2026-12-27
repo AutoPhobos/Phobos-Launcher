@@ -7,6 +7,7 @@ import { Dock, Inspector, Tag, useGames, type Game } from './Play.tsx'
 import { MoonScene, type View } from './scene.ts'
 import { SettingsView } from './SettingsView.tsx'
 import { skinOf } from './skin.ts'
+import type { UpdateState } from '../../shared/types.ts'
 import { api, attempt, toasts, update, useApp, useCell } from './store.ts'
 import { Button, IconButton, Player } from './ui.tsx'
 
@@ -109,7 +110,26 @@ function Jobs() {
   )
 }
 
-/** Only there when a new version is. It goes in by itself when the launcher closes, so this is for the impatient. */
+/** Stands in for the whole interface while the launcher opens and a new version goes first. */
+function Opening({ u }: { u: UpdateState }) {
+  const percent = Math.round((u.progress ?? 0) * 100)
+  return (
+    <main className="opening">
+      <h2 role="status">{u.phase === 'checking' ? 'Checking for updates' : u.phase === 'installing' ? `Installing ${u.version}` : `Getting ${u.version}`}</h2>
+      {u.phase !== 'checking' && <>
+        <span className="progress" role="progressbar" aria-label="Download" aria-valuenow={u.phase === 'installing' ? 100 : percent}>
+          <span style={{ transform: `scaleX(${u.phase === 'installing' ? 1 : (u.progress ?? 0)})` }} />
+        </span>
+        <div>
+          <p>{u.phase === 'installing' ? 'Phobos closes and opens again by itself in a few seconds.' : `${percent}% downloaded. It installs by itself.`}</p>
+          {u.phase === 'downloading' && <Button onClick={() => void attempt(() => api.skipUpdate())}>Open without waiting</Button>}
+        </div>
+      </>}
+    </main>
+  )
+}
+
+/** Only there when a new version is. It goes in by itself the next time the launcher closes or opens. */
 function NewVersion() {
   const u = useCell(update)
   if (u.phase !== 'ready' && u.phase !== 'manual') return null
@@ -151,7 +171,16 @@ export function App() {
     addEventListener('keydown', key)
     return () => removeEventListener('keydown', key)
   }, [view, shownLog, state.games, picked, choose])
+  const u = useCell(update)
   const panel = shownLog ? Math.round(Math.max(620, width * 0.62)) : m ? 392 : 0
+  if (u.opening) {
+    return (
+      <div className="app view-play is-opening">
+        <Stage view="play" games={state.games} pick={choose} panel={0} />
+        <Opening u={u} />
+      </div>
+    )
+  }
   return (
     <div className={`app view-${view}${m ? ' has-panel' : ''}`} style={{ '--panel': `${panel}px` } as React.CSSProperties}>
       <Stage view={view} games={state.games} picked={m?.id} pick={choose} panel={panel} />
