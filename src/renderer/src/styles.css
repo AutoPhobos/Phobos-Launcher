@@ -59,7 +59,7 @@ code { font-family: var(--mono); font-size: 0.86em; font-stretch: 80%; color: va
 .sky-labels.away { opacity: 0; visibility: hidden; }
 .sky-labels button { position: absolute; left: 0; top: 0; pointer-events: auto; transition: opacity .25s; will-change: transform; }
 .sky-labels button::before { content: ''; position: absolute; left: -22px; top: -22px; width: 44px; height: 44px; }
-.sky-labels span { position: absolute; left: 22px; top: -10px; white-space: nowrap; font-weight: 620; font-size: 13px; text-shadow: 0 1px 3px var(--void), 0 0 10px var(--void); }
+.sky-labels span { position: absolute; left: 32px; top: -10px; white-space: nowrap; font-weight: 620; font-size: 13px; text-shadow: 0 1px 3px var(--void), 0 0 10px var(--void); }
 .sky-labels .ready span { color: var(--alive); }
 .sky-labels .crashed span, .sky-labels .failed span { color: var(--bad); }
 .sky-labels .behind { opacity: .12; }
@@ -178,9 +178,12 @@ li:first-child > .add-seat { border-top: 0; }
 .board-scroll { overflow: auto; padding-bottom: 4px; }
 .board table { width: 100%; border-collapse: collapse; table-layout: fixed; }
 .board td { border-top: 1px solid var(--line); padding: 7px 8px; height: 50px; }
-.board td:first-child { padding-left: 16px; width: 31%; }
-.board td.num { width: 78px; text-align: right; color: var(--muted); }
-.board td.actions { width: 112px; padding-right: 10px; }
+.board td:first-child { padding-left: 16px; }
+.c-who { width: 29%; }
+.c-num { width: 78px; }
+.c-act { width: 116px; }
+.board td.num { text-align: right; color: var(--muted); }
+.board td.actions { padding-right: 10px; }
 .board .actions { text-align: right; white-space: nowrap; }
 .board .actions button { display: inline-grid; }
 .who { display: flex; align-items: center; gap: 11px; width: 100%; min-width: 0; }

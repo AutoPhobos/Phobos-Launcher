@@ -177,6 +177,11 @@ export class Engine {
     await this.lock.run('state', () => writeAtomic(path.join(this.paths.root, 'state.json'), JSON.stringify(data, null, 2)))
   }
 
+  /** Bookkeeping that nobody waits for. A failed write here must not bring the launcher down. */
+  private background(work: Promise<unknown>) {
+    work.catch((e) => console.error('Background save failed:', message(e)))
+  }
+
   private async saveInstance(inst: Instance) {
     this.changed()
     await this.lock.run(`file:${inst.id}`, () =>
@@ -591,11 +596,12 @@ export class Engine {
     child.unref()
     // Somebody pressed stop in the last moments before the process existed.
     if (cancelled()) return void process.kill(pid, 'SIGKILL')
-    child.once('exit', (code) => void this.exited(s, code))
+    // Ended by a signal (out of memory on Linux, for example): no code, but certainly not a clean exit.
+    child.once('exit', (code) => void this.exited(s, code ?? 137))
     if (s.lite) lowerPriority(pid)
     this.update(s, { phase: 'starting', pid, startedAt: Date.now(), gameDir: target.dir, note: 'Starting Java', progress: 0.5 })
     inst.lastPlayedAt = Date.now()
-    void this.saveInstance(inst)
+    this.background(this.saveInstance(inst))
     await this.persist(s)
   }
 
@@ -699,7 +705,7 @@ export class Engine {
     const inst = this.instances.get(s.instanceId)
     if (inst && s.startedAt) {
       inst.playedMs += s.endedAt! - s.startedAt
-      void this.saveInstance(inst)
+      this.background(this.saveInstance(inst))
     }
     if (s.startedAt) await this.persist(s, true).catch(() => {})
     await remove(path.join(this.paths.session(s.id), 'natives')).catch(() => {})
@@ -758,9 +764,11 @@ export class Engine {
     if (!s.pid) return this.finish(s, 'stopped', 'Cancelled')
     this.update(s, { phase: 'stopping', note: 'Closing' })
     const asked = await this.opts.platform.close(s.pid).catch(() => false)
-    const end = Date.now() + (asked ? 12_000 : 0)
+    const end = Date.now() + (asked ? 20_000 : 0)
     while (Date.now() < end && !this.done(s)) await sleep(200)
-    if (!this.done(s)) this.kill(id)
+    if (this.done(s)) return
+    this.kill(id)
+    for (let i = 0; i < 50 && !this.done(s); i++) await sleep(100)
   }
 
   kill(id: string) {
@@ -832,7 +840,7 @@ export class Engine {
       this.sessions.push(s)
       await this.readLog(s)
     }
-    this.sessions.sort((a, b) => a.queuedAt - b.queuedAt)
+    this.sessions.sort((a, b) => (a.startedAt ?? 0) - (b.startedAt ?? 0))
   }
 }
 

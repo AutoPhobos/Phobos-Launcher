@@ -269,14 +269,14 @@ async function main() {
   await app.whenReady()
   useFetch((url, init) => net.fetch(url, init))
 
-  const encrypted = safeStorage.isEncryptionAvailable() && (WIN || process.platform === 'darwin' || safeStorage.getSelectedStorageBackend() !== 'basic_text')
+  const encrypted = (await safeStorage.isAsyncEncryptionAvailable()) && (WIN || process.platform === 'darwin' || safeStorage.getSelectedStorageBackend() !== 'basic_text')
   engine = new Engine({
     root: app.getPath('userData'),
     version: app.getVersion(),
     encryptedStorage: encrypted,
     vault: {
-      seal: (t) => safeStorage.encryptString(t).toString('base64'),
-      open: (t) => safeStorage.decryptString(Buffer.from(t, 'base64'))
+      seal: async (t) => (await safeStorage.encryptStringAsync(t)).toString('base64'),
+      open: async (t) => (await safeStorage.decryptStringAsync(Buffer.from(t, 'base64'))).result
     },
     platform: WIN ? new WindowsPlatform(path.join(resources, 'windows-helper.ps1')) : new LinuxPlatform(),
     onChange: pushState,

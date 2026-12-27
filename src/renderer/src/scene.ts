@@ -267,7 +267,7 @@ class Satellite {
     )
     this.trail = new Line2(
       new LineGeometry(),
-      new LineMaterial({ linewidth: 2.6, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })
+      new LineMaterial({ linewidth: 2.6, vertexColors: true, transparent: true, blending: THREE.CustomBlending, blendEquation: THREE.MaxEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, depthWrite: false })
     )
     this.trail.frustumCulled = false
     this.flash = new THREE.Mesh(

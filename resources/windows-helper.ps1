@@ -65,7 +65,8 @@ function Answer($q) {
     'close' {
       $h = (Find $q.pid).MainWindowHandle
       if ($h -eq [IntPtr]::Zero) { return @{ ok = $false } }
-      return @{ ok = [Phobos.Win]::PostMessage($h, 0x10, [IntPtr]::Zero, [IntPtr]::Zero) }
+      # What the X button sends (WM_SYSCOMMAND, SC_CLOSE). Older Minecraft ignores a bare WM_CLOSE.
+      return @{ ok = [Phobos.Win]::PostMessage($h, 0x112, [IntPtr]0xF060, [IntPtr]::Zero) }
     }
     'cmdline' {
       $p = Get-CimInstance Win32_Process -Filter "ProcessId=$([int]$q.pid)"

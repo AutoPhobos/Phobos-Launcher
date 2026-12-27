@@ -289,6 +289,7 @@ export function Board({ openLog, selected }: { openLog: (id: string) => void; se
       </header>
       <div className="board-scroll">
         <table>
+          <colgroup><col className="c-who" /><col /><col className="c-num" /><col className="c-num" /><col className="c-act" /></colgroup>
           <thead className="sr-only"><tr><th>Client</th><th>State</th><th>Memory</th><th>Processor</th><th>Actions</th></tr></thead>
           <tbody>{list.map((s) => <BoardRow key={s.id} s={s} openLog={openLog} selected={selected === s.id} />)}</tbody>
         </table>

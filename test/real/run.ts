@@ -72,8 +72,10 @@ if (process.env.SHOT) {
   }
 }
 if (process.env.LEAVE) process.exit(0)
+const seen = new Map(mine().map((s) => [s.id, engine.log(s.id).at(-1)?.n ?? 0]))
 await engine.stopAll()
 await sleep(500)
+for (const s of mine()) console.log(clock(), s.accountName, 'said while closing:', engine.log(s.id).filter((l) => l.n > seen.get(s.id)!).slice(0, 12).map((l) => l.text))
 console.log(clock(), 'after stop:', mine().map((s) => `${s.accountName} ${s.phase}/${s.exitCode}`).join(', '))
 engine.dispose()
 console.log(ok ? 'PASS' : 'FAIL')

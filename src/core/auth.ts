@@ -46,8 +46,8 @@ interface Tokens {
 
 /** Turns secrets into something safe to keep on disk. Electron supplies the system key store. */
 export interface Vault {
-  seal(text: string): string
-  open(sealed: string): string
+  seal(text: string): string | Promise<string>
+  open(sealed: string): string | Promise<string>
 }
 
 export interface Credentials {
@@ -183,7 +183,7 @@ export class Accounts {
       skin: await fetchSkin(profile),
       addedAt: old?.account.addedAt ?? Date.now()
     }
-    const stored: Stored = { account, secret: this.vault.seal(JSON.stringify(secret)) }
+    const stored: Stored = { account, secret: await this.vault.seal(JSON.stringify(secret)) }
     if (old) this.list[this.list.indexOf(old)] = stored
     else this.list.push(stored)
     await this.save()
@@ -253,7 +253,7 @@ export class Accounts {
         return { name: account.name, uuid: account.uuid, accessToken: '0', xuid: '', clientId: '', userType: 'legacy' }
       let secret: Secret
       try {
-        secret = JSON.parse(this.vault.open(s.secret ?? '')) as Secret
+        secret = JSON.parse(await this.vault.open(s.secret ?? '')) as Secret
       } catch {
         await this.expire(s)
         throw new LoginExpired(`Sign in to ${account.name} again. The saved login cannot be read on this PC.`)
@@ -283,7 +283,7 @@ export class Accounts {
           )
       const { secret, profile } = await this.minecraft({ ...t, refresh_token: t.refresh_token || old.refreshToken }, old.clientId)
       s.account = { ...s.account, name: profile.name, needsLogin: false, skin: (await fetchSkin(profile)) ?? s.account.skin }
-      s.secret = this.vault.seal(JSON.stringify(secret))
+      s.secret = await this.vault.seal(JSON.stringify(secret))
       await this.save()
       return secret
     } catch (e) {
