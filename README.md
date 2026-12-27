@@ -6,12 +6,12 @@ A Minecraft launcher built for running several clients at once, designed for ana
 
 ## Install
 
-Windows 10 or 11, 64-bit. Every build makes two files:
+Windows 10 or 11, 64-bit. Download one of these from the [newest release](../../releases/latest):
 
 - `Phobos-Launcher-Setup-…exe` installs for your user, no admin rights needed.
 - `Phobos-Launcher-Portable-…exe` runs without installing.
 
-Open the newest green run under [Actions](../../actions/workflows/build.yml) and download `phobos-launcher-windows` at the bottom of the page. Tagged versions are also on the [Releases](../../releases) page.
+To try changes that are not released yet, sign in to GitHub, open the newest green run under [Actions](../../actions/workflows/build.yml) and download `phobos-launcher-windows` at the bottom of the page.
 
 The files are not signed, so Windows may show a SmartScreen warning the first time.
 
