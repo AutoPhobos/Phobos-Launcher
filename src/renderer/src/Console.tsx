@@ -1,7 +1,7 @@
 import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { LogLine } from '../../shared/types.ts'
 import { api, attempt, onLog, toast, useApp } from './store.ts'
-import { Button, duration, Face, gb, IconButton, PHASES, tone } from './ui.tsx'
+import { Button, duration, gb, IconButton, PHASES, tone } from './ui.tsx'
 
 const MAX = 6000
 const ROW = 19
@@ -27,8 +27,7 @@ function useLog(id: string) {
 }
 
 export function Console({ id, close }: { id: string; close: () => void }) {
-  const app = useApp()
-  const s = app.sessions.find((x) => x.id === id)
+  const s = useApp().sessions.find((x) => x.id === id)
   const lines = useLog(id)
   const [level, setLevel] = useState<'all' | 'problems'>('all')
   const [query, setQuery] = useState('')
@@ -64,11 +63,9 @@ export function Console({ id, close }: { id: string; close: () => void }) {
 
   const from = Math.max(0, Math.floor(scroll.top / ROW) - 20)
   const to = Math.min(shown.length, Math.ceil((scroll.top + scroll.height) / ROW) + 20)
-  const account = app.accounts.find((a) => a.id === s.accountId) ?? { name: s.accountName }
   return (
-    <section className="console" aria-label={`Log of ${s.accountName}`}>
+    <section className="sheet console" aria-label={`Log of ${s.accountName}`}>
       <header>
-        <Face account={account} size={40} />
         <div>
           <h2>{s.accountName}</h2>
           <p className={tone(s)}>
@@ -78,7 +75,7 @@ export function Console({ id, close }: { id: string; close: () => void }) {
             {s.rss ? `, ${gb(Math.round(s.rss / 1048576 / 10) * 10)}` : ''}
           </p>
         </div>
-        <IconButton icon="close" label="Close log" onClick={close} />
+        <IconButton icon="back" label="Close log" onClick={close} />
       </header>
       {s.diagnosis && (
         <div className="diagnosis" role="status">

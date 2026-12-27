@@ -2,7 +2,7 @@
 
 A Minecraft launcher built for running several clients at once, designed for anarchy servers.
 
-![Three clients in orbit](docs/orbit.png)
+![Four accounts on Phobos: one is running, one is loading, one waits and one sits out](docs/crew.webp)
 
 ## Install
 
@@ -17,7 +17,7 @@ The files are not signed, so Windows may show a SmartScreen warning the first ti
 
 ## Launching a crew
 
-A crew is a list of clients: an account, an instance and, if you like, a server to join. One button launches everyone you ticked.
+A crew is a list of clients: an account, an instance and, if you like, a server to join. Everyone in it stands on Phobos in their own skin. They are stone while they are off, get their colours back while the game loads, and fall over when it crashes. One button launches them all, and a click on someone shows their log, memory use and settings.
 
 - **One client at a time.** The next one starts when the last one has finished loading. A fixed delay is available too.
 - **No shared folders.** Every extra client gets its own game folder, natives and log, so two games never write to the same file.
@@ -67,3 +67,5 @@ npm run dist:win   # Windows installer and portable exe
 ```
 
 `src/core` does the launching and knows nothing about Electron, `src/main` is the desktop shell, and `src/renderer` is the interface. `test/real/run.ts` launches real Minecraft clients. CI runs it with three clients on Windows for every push.
+
+`tools/mars.py` drew the picture of Mars from public domain data: Viking colours and Mars Global Surveyor heights, NASA/JPL/USGS.

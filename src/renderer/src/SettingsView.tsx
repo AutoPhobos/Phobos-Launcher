@@ -7,7 +7,7 @@ export function SettingsView() {
   const s = app.settings
   const set = (p: Partial<Settings>) => void attempt(() => api.updateSettings(p))
   return (
-    <main className="page settings">
+    <main className="sheet page settings">
       <h2>Settings</h2>
       <section>
         <h3>Launching a crew</h3>
@@ -38,7 +38,7 @@ export function SettingsView() {
       <section>
         <h3>This launcher</h3>
         <Switch label="Stay in the tray while clients run" hint="Clients keep running when the launcher closes either way. In the tray it can still restart crashed ones." on={s.keepInTray} set={(keepInTray) => set({ keepInTray })} />
-        <Switch label="Calm motion" hint="Holds the moon still and stops the orbit animation." on={s.calmMotion} set={(calmMotion) => set({ calmMotion })} />
+        <Switch label="Calm motion" hint="Holds the camera and everyone on the moon still." on={s.calmMotion} set={(calmMotion) => set({ calmMotion })} />
         <Field label="Downloads at the same time"><NumberInput value={s.downloadConcurrency} commit={(downloadConcurrency) => set({ downloadConcurrency })} unit="files" /></Field>
       </section>
       <section>
@@ -49,7 +49,7 @@ export function SettingsView() {
       </section>
       <section className="about">
         <Button icon="folder" onClick={() => void attempt(() => api.openFolder('data'))}>Open data folder</Button>
-        <p className="hint">Phobos Launcher {app.system.appVersion}. Not affiliated with Mojang or Microsoft.</p>
+        <p className="hint">Phobos Launcher {app.system.appVersion}. Not affiliated with Mojang or Microsoft. Mars is made from Viking and Mars Global Surveyor data, NASA/JPL/USGS.</p>
       </section>
     </main>
   )

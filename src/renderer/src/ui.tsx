@@ -1,41 +1,79 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
-import type { Account, Session } from '../../shared/types.ts'
-import { frontOf } from './face.ts'
+import type { Account, Instance, Session } from '../../shared/types.ts'
+import { hash, paintFront, rng } from './skin.ts'
 
-export function Face({ account, size = 32 }: { account?: Pick<Account, 'name' | 'skin'>; size?: number }) {
+/** A player from the front, drawn from the skin: the head, or all of them. */
+export function Player({ account, size, whole }: { account?: Pick<Account, 'name' | 'skin'>; size: number; whole?: boolean }) {
   const ref = useRef<HTMLCanvasElement>(null)
   const { name = '?', skin } = account ?? {}
-  useEffect(() => {
-    let live = true
-    void frontOf({ name, skin }).then((c) => live && ref.current?.getContext('2d')?.drawImage(c, 0, 0))
-    return () => void (live = false)
-  }, [name, skin])
-  return <canvas ref={ref} key={skin ?? name} className="face" width={8} height={8} style={{ width: size, height: size }} aria-hidden />
+  const [w, h] = whole ? [16, 32] : [8, 8]
+  useEffect(() => void (ref.current && paintFront({ name, skin }, ref.current, !whole)), [name, skin, whole])
+  return <canvas ref={ref} key={skin ?? name} className="pixels" width={w} height={h} style={{ width: size * w, height: size * h }} aria-hidden />
 }
 
-/** Icons are drawn on a 16-pixel grid with one stroke weight. */
-const PATHS = {
-  plus: 'M8 3v10M3 8h10',
-  close: 'M4 4l8 8M12 4l-8 8',
-  stop: 'M4.5 4.5h7v7h-7z',
-  window: 'M2.5 3.5h11v9h-11zM2.5 6h11',
-  grid: 'M2.5 3h5v4.5h-5zM8.5 3h5v4.5h-5zM2.5 8.5h5V13h-5zM8.5 8.5h5V13h-5z',
-  log: 'M3 4h10M3 7h7M3 10h10M3 13h5',
-  folder: 'M2 12.5v-9h4l1.5 2H14v7z',
-  link: 'M6.5 9.5l3-3M7 4.5l1.2-1.2a3 3 0 0 1 4.3 4.3L11.3 9M9 11.5l-1.2 1.2a3 3 0 0 1-4.3-4.3L4.700 7',
-  trash: 'M3 4.500h10M6 4.500V3h4v1.500M4.500 4.500l.5 9h6l.5-9',
-  copy: 'M5.500 5.500h7v8h-7zM10.500 5.500v-3h-7v8h2',
-  repair: 'M13 5a4 4 0 0 1-5.500 4L4 12.500 2.500 11 6 7.500A4 4 0 0 1 10 2.500L8.500 5 10 6.500z',
-  down: 'M4 6l4 4 4-4',
-  again: 'M12.500 8a4.500 4.500 0 1 1-1.500-3.400M12.500 2.500v3h-3',
-  save: 'M8 2.500v7M5 7l3 3 3-3M3 13h10'
+const BLOCKS: Record<Instance['loader']['kind'], { top: string; side: string; fleck: string }> = {
+  vanilla: { top: '#7da05a', side: '#80604a', fleck: '#5f7f43' },
+  forge: { top: '#8b8292', side: '#6b6374', fleck: '#f0a45c' },
+  fabric: { top: '#dccbaa', side: '#bba688', fleck: '#8f7b62' },
+  neoforge: { top: '#d9813f', side: '#a85a30', fleck: '#f6d08a' }
+}
+/** A block for an instance. Its loader decides the material, its name the pattern. */
+export function Block({ of, size = 40 }: { of: Pick<Instance, 'name' | 'loader'>; size?: number }) {
+  const ref = useRef<HTMLCanvasElement>(null)
+  const kind = of.loader.kind
+  useEffect(() => {
+    const c = ref.current!
+    const n = 96
+    c.width = c.height = n
+    const g = c.getContext('2d')!
+    const r = rng(hash(of.name))
+    const { top, side, fleck } = BLOCKS[kind]
+    const paint = (color: string, light: number) => {
+      for (let y = 0; y < 8; y++)
+        for (let x = 0; x < 8; x++) {
+          g.fillStyle = r() < 0.13 ? fleck : color
+          g.fillRect(x, y, 1.04, 1.04)
+          g.fillStyle = `rgba(20,10,30,${light + r() * 0.13})`
+          g.fillRect(x, y, 1.04, 1.04)
+        }
+    }
+    const a = n * 0.45
+    const b = n * 0.24
+    g.setTransform(a / 8, b / 8, -a / 8, b / 8, n / 2, n * 0.03)
+    paint(top, 0)
+    g.setTransform(a / 8, b / 8, 0, (n * 0.47) / 8, n / 2 - a, n * 0.03 + b)
+    paint(side, 0.08)
+    g.setTransform(a / 8, -b / 8, 0, (n * 0.47) / 8, n / 2, n * 0.03 + 2 * b)
+    paint(side, 0.4)
+  }, [of.name, kind])
+  return <canvas ref={ref} style={{ width: size, height: size, flex: 'none' }} aria-hidden />
+}
+
+/** Icons on a grid of eight by eight, drawn at twice that, so every pixel is sharp. */
+const ICONS = {
+  plus: '...##... ...##... ...##... ######## ######## ...##... ...##... ...##...',
+  close: '##....## ###..### .######. ..####.. ..####.. .######. ###..### ##....##',
+  stop: '........ .######. .######. .######. .######. .######. .######. ........',
+  window: '######## ######## #......# #......# #......# #......# #......# ########',
+  grid: '###..### ###..### ###..### ........ ........ ###..### ###..### ###..###',
+  log: '######.. ........ ######## ........ ####.... ........ #######. ........',
+  folder: '###..... #######. #######. #######. #######. #######. #######. ........',
+  link: '........ .###.... #...#... #..####. .###...# ...#...# ....###. ........',
+  trash: '..####.. ######## ........ .######. .#.##.#. .#.##.#. .#.##.#. .######.',
+  copy: '######.. #....#.. #.###### #.#....# #.#....# ###....# ..#....# ..######',
+  repair: '..##.... ...##..# #...#### ##.####. .#####.. ..###... .###.... ###.....',
+  down: '........ ........ ##....## .##..##. ..####.. ...##... ........ ........',
+  again: '..####.# .#....## #....### #....... #......# #......# .#....#. ..####..',
+  save: '...##... ...##... ...##... .######. ..####.. ...##... ........ ########',
+  back: '...##... ..##.... .##..... ######## ######## .##..... ..##.... ...##...'
 } as const
-export type IconName = keyof typeof PATHS
+export type IconName = keyof typeof ICONS
 
 export function Icon({ name }: { name: IconName }) {
+  const d = ICONS[name].split(' ').flatMap((row, y) => [...row.matchAll(/#+/g)].map((m) => `M${m.index} ${y}h${m[0].length}v1h-${m[0].length}z`)).join('')
   return (
-    <svg className="icon" viewBox="0 0 16 16" aria-hidden>
-      <path d={PATHS[name]} />
+    <svg className="icon" viewBox="0 0 8 8" shapeRendering="crispEdges" aria-hidden>
+      <path d={d} />
     </svg>
   )
 }
