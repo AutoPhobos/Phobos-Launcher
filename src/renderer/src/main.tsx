@@ -1,5 +1,6 @@
-import '@fontsource-variable/anybody/standard.css'
-import '@fontsource-variable/hanken-grotesk/index.css'
+import '@fontsource/jersey-10/latin.css'
+import '@fontsource/jersey-10/latin-ext.css'
+import '@fontsource-variable/funnel-sans/index.css'
 import '@fontsource-variable/martian-mono/standard.css'
 import { createRoot } from 'react-dom/client'
 import { App } from './App.tsx'

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { Instance, LoaderKind, LoaderVersionInfo, McVersionInfo, ModFile, PrismInstance } from '../../shared/types.ts'
 import { DONE_PHASES } from '../../shared/types.ts'
 import { api, attempt, toast, useApp } from './store.ts'
-import { Button, Dialog, duration, Field, gb, Icon, IconButton, MemorySlider, NumberInput, Select, size, Switch, TextInput } from './ui.tsx'
+import { Block, Button, Dialog, duration, Field, gb, Icon, IconButton, MemorySlider, NumberInput, Select, size, Switch, TextInput } from './ui.tsx'
 
 const LOADERS: Record<LoaderKind, string> = { vanilla: 'No mods', forge: 'Forge', fabric: 'Fabric', neoforge: 'NeoForge' }
 /** What the Phobos client is built and tested against. */
@@ -193,6 +193,7 @@ function Detail({ inst, picked }: { inst: Instance; picked: (id?: string) => voi
   return (
     <div className="detail">
       <div className="detail-head">
+        <Block of={inst} size={76} />
         <TextInput className="title-input" label="Instance name" value={inst.name} commit={(name) => edit({ name })} />
         <p>
           {describe(inst)}
@@ -285,7 +286,7 @@ export function Instances() {
     toast('Created. Now link or add your client’s jar.')
   })
   return (
-    <main className="page instances">
+    <main className="sheet page instances">
       <nav aria-label="Instances">
         <ul>
           {app.instances.map((i) => {
@@ -293,6 +294,7 @@ export function Instances() {
             return (
               <li key={i.id}>
                 <button type="button" className={i === inst ? 'on' : ''} onClick={() => setPick(i.id)}>
+                  <Block of={i} size={36} />
                   <strong>{i.name}</strong>
                   <span>{i.mcVersion}{i.loader.kind !== 'vanilla' && ` ${LOADERS[i.loader.kind]}`}{n > 0 && <em>{n} up</em>}</span>
                 </button>

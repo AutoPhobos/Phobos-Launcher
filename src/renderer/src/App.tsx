@@ -1,78 +1,75 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { AppState } from '../../shared/types.ts'
 import { Accounts } from './Accounts.tsx'
+import marsUrl from './assets/mars.webp?inline'
 import { Console } from './Console.tsx'
-import { headOf } from './face.ts'
+import { AddTag, Dock, Inspector, Tag, useCrew, type Member } from './Crew.tsx'
 import { Instances } from './Instances.tsx'
-import { Board, CrewPanel } from './Orbit.tsx'
-import { OrbitScene, type OrbitItem, type View } from './scene.ts'
+import { CrewScene, NEXT, type View } from './scene.ts'
 import { SettingsView } from './SettingsView.tsx'
+import { skinOf } from './skin.ts'
 import { api, attempt, toasts, useApp, useCell } from './store.ts'
-import { IconButton } from './ui.tsx'
+import { IconButton, Player } from './ui.tsx'
 
 const VIEWS: { id: View; label: string }[] = [
-  { id: 'orbit', label: 'Orbit' },
+  { id: 'crew', label: 'Crew' },
   { id: 'instances', label: 'Instances' },
   { id: 'accounts', label: 'Accounts' },
   { id: 'settings', label: 'Settings' }
 ]
 
-const toItems = (app: AppState): Promise<OrbitItem[]> =>
-  Promise.all(
-    app.sessions.map(async (s) => ({
-      id: s.id,
-      phase: s.phase,
-      progress: s.progress,
-      lite: s.lite,
-      head: await headOf(app.accounts.find((a) => a.id === s.accountId) ?? { name: s.accountName })
-    }))
-  )
-
-function Sky({ view, openLog }: { view: View; openLog: (id: string) => void }) {
+/** The moon, everyone on it, and the name tags over their heads. */
+function Stage(p: { view: View; members: Member[]; add?: () => void; picked?: string; pick: (id?: string) => void; panel: number }) {
   const app = useApp()
   const canvas = useRef<HTMLCanvasElement>(null)
-  const scene = useRef<OrbitScene>(undefined)
-  const labels = useRef<HTMLDivElement>(null)
-  const [broken, setBroken] = useState(false)
+  const scene = useRef<CrewScene>(undefined)
+  const tags = useRef<HTMLUListElement>(null)
+  const pick = useRef(p.pick)
+  pick.current = p.pick
+  const [flat, setFlat] = useState(false)
   useEffect(() => {
     try {
-      const s = new OrbitScene(canvas.current!, view)
-      s.onLabels = (spots) => {
-        for (const spot of spots) {
-          const el = labels.current?.querySelector<HTMLElement>(`[data-id="${spot.id}"]`)
-          if (!el) continue
-          el.style.transform = `translate(${spot.x.toFixed(1)}px, ${spot.y.toFixed(1)}px)`
-          el.classList.toggle('behind', spot.hidden)
+      const s = new CrewScene(canvas.current!, p.view)
+      s.onSpots = (spots) => {
+        for (const { id, x, y } of spots) {
+          const el = tags.current?.querySelector<HTMLElement>(`[data-id="${id}"]`)
+          if (el) el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`
         }
+        tags.current?.classList.add('placed')
       }
+      s.onPick = (id) => pick.current(id)
       scene.current = s
       return () => s.dispose()
     } catch {
-      // No WebGL, for example over remote desktop. Everything still works without the picture.
-      setBroken(true)
+      // No WebGL, for example over remote desktop. The crew then stands there as flat drawings.
+      setFlat(true)
       return undefined
     }
-    // The scene lives as long as the window; view changes go through setView.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
-  useEffect(() => scene.current?.setView(view), [view])
+  useEffect(() => scene.current?.setView(p.view), [p.view])
+  useEffect(() => scene.current?.select(p.picked, p.panel), [p.picked, p.panel])
   const reduced = useReducedMotion()
   useEffect(() => scene.current?.setCalm(app.settings.calmMotion || reduced), [app.settings.calmMotion, reduced])
+  const free = !!p.add
   useEffect(() => {
     let live = true
-    void toItems(app).then((items) => live && scene.current?.setItems(items))
+    void Promise.all(
+      p.members.map(async (m) => ({ id: m.id, mood: m.mood, progress: m.progress, skin: await skinOf(app.accounts.find((a) => a.id === m.accountId) ?? { name: m.name }) }))
+    ).then((list) => live && scene.current?.setPeople(list, free))
     return () => void (live = false)
-  }, [app])
+  }, [p.members, app.accounts, free])
   return (
-    <div className={`sky${broken ? ' broken' : ''}`}>
+    <div className={`stage${flat ? ' flat' : ''}`} style={flat ? { backgroundImage: `linear-gradient(transparent 55%, #4a3d4c 55% 76%, #2c2232 76%), url(${marsUrl})` } : undefined}>
       <canvas ref={canvas} aria-hidden />
-      <div ref={labels} className={`sky-labels${view === 'orbit' ? '' : ' away'}`}>
-        {app.sessions.filter((s) => s.phase !== 'stopped').map((s) => (
-          <button key={s.id} data-id={s.id} type="button" tabIndex={-1} className={s.phase} onClick={() => openLog(s.id)}>
-            <span>{s.accountName}</span>
-          </button>
+      <ul ref={tags} className={`tags${p.view === 'crew' ? '' : ' away'}${p.picked ? ' focused' : ''}${p.members.length > 7 ? ' many' : ''}`}>
+        {p.members.map((m) => (
+          <li key={m.id} data-id={m.id}>
+            <Tag m={m} open={m.id === p.picked} pick={() => p.pick(m.id === p.picked ? undefined : m.id)} hover={(on) => scene.current?.setHover(on ? m.id : undefined)}>
+              {flat && <span className={`flat-player ${m.mood}`}><Player account={app.accounts.find((a) => a.id === m.accountId) ?? { name: m.name }} size={6} whole /></span>}
+            </Tag>
+          </li>
         ))}
-      </div>
+        {p.add && <li key={NEXT} data-id={NEXT}><AddTag add={p.add} /></li>}
+      </ul>
     </div>
   )
 }
@@ -86,6 +83,16 @@ function useReducedMotion() {
     return () => q.removeEventListener('change', f)
   }, [])
   return on
+}
+
+function useWidth() {
+  const [w, set] = useState(innerWidth)
+  useEffect(() => {
+    const f = () => set(innerWidth)
+    addEventListener('resize', f)
+    return () => removeEventListener('resize', f)
+  }, [])
+  return w
 }
 
 function Jobs() {
@@ -105,29 +112,47 @@ function Jobs() {
 }
 
 export function App() {
-  const app = useApp()
-  const [view, setView] = useState<View>('orbit')
+  const state = useCrew()
+  const [view, setView] = useState<View>('crew')
+  const [picked, pick] = useState<string>()
   const [log, setLog] = useState<string>()
   const messages = useCell(toasts)
+  const width = useWidth()
   const closeLog = useCallback(() => setLog(undefined), [])
-  const openLog = useCallback((id: string) => {
-    setView('orbit')
-    setLog(id)
+  const m = view === 'crew' ? state.members.find((x) => x.id === picked) : undefined
+  // The log belongs to whoever is picked.
+  const shownLog = m && log && m.session?.id === log ? log : undefined
+  const choose = useCallback((id?: string) => {
+    pick(id)
+    setLog(undefined)
   }, [])
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       const v = e.ctrlKey && !e.shiftKey && !e.altKey ? VIEWS[Number(e.key) - 1] : undefined
       if (v) setView(v.id)
+      const typing = e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement
+      if (typing || document.querySelector('dialog[open]') || view !== 'crew' || shownLog) return
+      if (e.key === 'Escape') choose()
+      const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0
+      if (step && state.members.length) {
+        const i = state.members.findIndex((x) => x.id === picked)
+        choose(state.members[(i < 0 ? (step > 0 ? 0 : -1) : i + step + state.members.length) % state.members.length]?.id ?? state.members.at(-1)!.id)
+      }
     }
     addEventListener('keydown', key)
     return () => removeEventListener('keydown', key)
-  }, [])
+  }, [view, shownLog, state.members, picked, choose])
+  const panel = shownLog ? Math.round(Math.max(620, width * 0.62)) : m ? 392 : 0
   return (
-    <div className={`app view-${view}`} data-platform={app.system.platform}>
-      <Sky view={view} openLog={openLog} />
+    <div className={`app view-${view}${m ? ' has-panel' : ''}`} style={{ '--panel': `${panel}px` } as React.CSSProperties}>
+      <Stage view={view} members={state.members} add={state.ready && !m && state.members.length < 8 ? () => choose(state.add()) : undefined} picked={m?.id} pick={choose} panel={panel} />
       <header className="top">
         <h1>
-          <svg viewBox="0 0 24 24" aria-hidden><path d="M15.500 2.600A9.800 9.800 0 1 0 21.800 17 8.400 8.400 0 0 1 15.500 2.600z" /></svg>
+          <svg viewBox="0 0 10 10" shapeRendering="crispEdges" aria-hidden>
+            <path fill="#cbbfc4" d="M3 0h4v1h2v2h1v4h-1v2h-2v1h-4v-1h-2v-2h-1v-4h1v-2h2z" />
+            <path fill="#7d6f80" d="M7 1h2v2h1v4h-1v2h-2v1h-4v-1h3v-1h1v-1h1v-3h-1zM2 3h3v1h1v2h-1v1h-3v-1h-1v-2h1z" />
+            <path fill="#4b3f52" d="M2 4h2v1h1v1h-3z" />
+          </svg>
           Phobos
         </h1>
         <nav aria-label="Main">
@@ -136,10 +161,11 @@ export function App() {
           ))}
         </nav>
       </header>
-      {view === 'orbit' && (
+      {view === 'crew' && (
         <>
-          <CrewPanel go={setView} />
-          {log ? <Console key={log} id={log} close={closeLog} /> : <Board openLog={setLog} selected={log} />}
+          {!m && <Dock state={state} go={setView} picked={choose} add={state.members.length < 8 ? undefined : () => choose(state.add())} />}
+          {m && !shownLog && <Inspector key={m.id} m={m} state={state} close={() => choose()} openLog={setLog} go={setView} />}
+          {shownLog && <Console key={shownLog} id={shownLog} close={closeLog} />}
         </>
       )}
       {view === 'instances' && <Instances />}

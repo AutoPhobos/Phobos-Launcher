@@ -59,7 +59,7 @@ function showWindow() {
     show: false,
     title: 'Phobos Launcher',
     icon: ICON,
-    backgroundColor: '#1a0a0d',
+    backgroundColor: '#06050a',
     titleBarStyle: 'hidden',
     titleBarOverlay: { color: '#00000000', symbolColor: '#f3e6db', height: 48 },
     webPreferences: {
