@@ -247,7 +247,7 @@ function BoardRow({ s, openLog, selected }: { s: Session; openLog: (id: string) 
         {busy ? (
           <span className="progress"><span style={{ transform: `scaleX(${s.progress})` }} /></span>
         ) : null}
-        {(busy || done) && <span className="note" title={s.note}>{s.diagnosis?.title ?? s.note.split('\n')[0]}</span>}
+        {(busy || done) && s.note !== 'Stopped' && <span className="note" title={s.note}>{s.diagnosis?.title ?? s.note.split('\n')[0]}</span>}
       </td>
       <td className="num">{live && s.rss ? `${gb(Math.round(s.rss / 1048576 / 10) * 10)}` : ''}</td>
       <td className="num">{live && s.cpu !== undefined ? `${Math.round(s.cpu / app.system.cores)}%` : ''}</td>

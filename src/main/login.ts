@@ -21,7 +21,7 @@ export function askForCode(parent: BrowserWindow | undefined): Promise<string | 
     title: 'Sign in with Microsoft',
     autoHideMenuBar: true,
     backgroundColor: '#ffffff',
-    webPreferences: { partition: `login-${newId()}`, sandbox: true, contextIsolation: true, nodeIntegration: false }
+    webPreferences: { partition: `login-${newId()}`, sandbox: true, contextIsolation: true, nodeIntegration: false, spellcheck: false }
   })
   open = win
   return new Promise((resolve, reject) => {

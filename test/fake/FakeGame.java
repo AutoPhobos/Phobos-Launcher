@@ -11,6 +11,7 @@ public class FakeGame {
         String name = args[Arrays.asList(args).indexOf("--username") + 1];
         say("Setting user: " + name);
         for (int i = 0; i < 8; i++) say("Loading " + i);
+        System.out.println("[12:00:00] [main/ERROR]: harmless java.lang.NoClassDefFoundError: optional/Thing");
         Thread.sleep(200);
         if (name.startsWith("Win")) {
             JFrame f = new JFrame("Minecraft 1.12.2");

@@ -64,7 +64,8 @@ function showWindow() {
       preload: path.join(import.meta.dirname, '../preload/index.cjs'),
       sandbox: true,
       contextIsolation: true,
-      nodeIntegration: false
+      nodeIntegration: false,
+      spellcheck: false
     }
   })
   win.once('ready-to-show', () => win?.show())

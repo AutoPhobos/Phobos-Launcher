@@ -8,6 +8,7 @@ import { offlineUuid } from '../src/core/auth.ts'
 import { Engine, type Prepared, type Report } from '../src/core/engine.ts'
 import { exists, sleep } from '../src/core/fsx.ts'
 import { LinuxPlatform, WindowsPlatform, type Rect } from '../src/core/platform.ts'
+import { findPrism } from '../src/core/prism.ts'
 import type { Instance, Session } from '../src/shared/types.ts'
 
 const WIN = process.platform === 'win32'
@@ -132,6 +133,46 @@ describe('running several clients', () => {
     expect(broken!.note).toBe('No disk')
     expect(crasher!.exitCode).toBe(1)
     expect(crasher!.diagnosis?.title).toContain('memory')
+  })
+
+  it('does not blame startup noise when something ends a running game', async () => {
+    const e = await start(['Aaa'])
+    const i = await e.createInstance('X', '1.21.1', { kind: 'vanilla', version: '' })
+    e.launch(seats(['Aaa'], i.id))
+    await until(() => phases(e).join() === 'Aaa:ready', 'ready')
+    process.kill(e.state().sessions[0]!.pid!, 'SIGKILL')
+    await until(() => phases(e).join() === 'Aaa:crashed', 'crashed')
+    expect(e.state().sessions[0]!.diagnosis?.title).toBe('It vanished without a crash report')
+  })
+
+  it('brings a Prism instance over and runs it, leaving Prism’s copy alone', async () => {
+    const src = path.join(root, 'prism', 'instances', 'PvP')
+    const put = async (f: string, text: string) => {
+      await fs.mkdir(path.dirname(path.join(src, f)), { recursive: true })
+      await fs.writeFile(path.join(src, f), text)
+    }
+    await put('mmc-pack.json', JSON.stringify({ components: [{ uid: 'net.minecraft', version: '1.12.2' }, { uid: 'net.minecraftforge', version: '14.23.5.2860' }] }))
+    await put('instance.cfg', '[General]\r\nname=My PvP\r\nOverrideMemory=true\r\nMaxMemAlloc=3072\r\n')
+    await put('minecraft/options.txt', 'fov:0.5\n')
+    await put('minecraft/config/client.json', '{}')
+    await put('minecraft/logs/latest.log', 'old')
+    await put('minecraft/mods/client.jar', 'on')
+    await put('minecraft/mods/map.jar.disabled', 'off')
+    const e = await start(['Aaa', 'Bbb'])
+    const found = await findPrism(path.join(root, 'prism'))
+    expect(found).toHaveLength(1)
+    const inst = await e.importPrism(found[0]!)
+    expect(inst).toMatchObject({ name: 'My PvP', memoryMb: 3072, loader: { kind: 'forge', version: '14.23.5.2860' } })
+    // The fake game speaks like a newer Minecraft, so only the folders matter from here on.
+    e.launch(seats(['Aaa', 'Bbb'], inst.id))
+    await until(() => !!e.state().sessions[0]?.gameDir, 'a game folder')
+    const dir = e.state().sessions[0]!.gameDir!
+    expect(await fs.readFile(path.join(dir, 'options.txt'), 'utf8')).toContain('fov:0.5')
+    expect(await fs.readFile(path.join(dir, 'mods/client.jar'), 'utf8')).toBe('on')
+    expect(await exists(path.join(dir, 'config/client.json'))).toBe(true)
+    expect(await exists(path.join(dir, 'mods/map.jar'))).toBe(false)
+    expect(await exists(path.join(dir, 'logs/latest.log'))).toBe(false)
+    expect(await fs.readFile(path.join(src, 'minecraft/mods/map.jar.disabled'), 'utf8')).toBe('off')
   })
 
   it('shares one install between clients and lets a waiting one be cancelled', async () => {

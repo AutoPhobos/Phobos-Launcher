@@ -49,6 +49,8 @@ interface Live {
   n: number
   stopAsked: boolean
   crashReport?: string
+  /** Log line at which the game was up. Whatever it complained about before that did not stop it. */
+  readyAt?: number
   cpuMs?: number
   cpuAt?: number
   /** Times of earlier automatic relaunches in this chain. */
@@ -620,12 +622,13 @@ export class Engine {
       const chunk = await l.tail.read()
       if (!chunk) return
       const entries = l.parser.feed(chunk)
+      const before = l.n
       this.push(s.id, entries)
-      for (const e of entries) {
+      for (const [i, e] of entries.entries()) {
         const m = milestones(e.text, l.loader, l.mc)
         if (m.crashReport) l.crashReport = m.crashReport
         if (m.connectedTo && m.connectedTo !== s.connectedTo) this.update(s, { connectedTo: m.connectedTo })
-        if (m.ready && (s.phase === 'starting' || s.phase === 'loading')) this.becameReady(s, l)
+        if (m.ready && (s.phase === 'starting' || s.phase === 'loading')) this.becameReady(s, l, before + i + 1)
       }
       if (s.phase === 'starting' && l.n > 5) this.update(s, { phase: 'loading', note: 'Loading the game' })
       if (s.phase === 'loading') {
@@ -636,8 +639,9 @@ export class Engine {
     }
   }
 
-  private becameReady(s: Session, l: Live) {
+  private becameReady(s: Session, l: Live, line: number) {
     this.readyLines[s.instanceId] = l.n
+    l.readyAt = line
     void writeAtomic(path.join(this.paths.cache, 'ready-lines.json'), JSON.stringify(this.readyLines)).catch(() => {})
     this.update(s, { phase: 'ready', progress: 1, note: 'Running' })
     if (!s.adopted) this.opts.onSession?.(s, 'ready')
@@ -697,8 +701,17 @@ export class Engine {
     if (phase === 'failed') this.push(s.id, note.split('\n').map((text) => ({ time: '', level: 'error' as const, text })))
     if (phase === 'crashed') {
       const report = l.crashReport ? await fs.readFile(l.crashReport, 'utf8').catch(() => '') : ''
-      const tail = l.lines.slice(-400).map((x) => x.text).join('\n')
+      const tail = l.lines
+        .filter((x) => x.n > (l.readyAt ?? 0) && x.level !== 'warn')
+        .slice(-400)
+        .map((x) => x.text)
+        .join('\n')
       s.diagnosis = diagnose(report) ?? diagnose(tail)
+      if (!s.diagnosis && !report && l.readyAt)
+        s.diagnosis = {
+          title: 'It vanished without a crash report',
+          detail: `The game was running and then ended without a word (${note.toLowerCase()}). Usually another program or the system closed it, or the graphics driver gave up.`
+        }
       this.say(s, s.diagnosis ? `${s.diagnosis.title}. ${s.diagnosis.detail}` : note)
     }
     l.dir = undefined
