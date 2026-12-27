@@ -1,0 +1,72 @@
+name: Build
+
+on:
+  push:
+    branches: [main, 'claude/**']
+    tags: ['v*']
+  pull_request:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: npm ci
+      # Real processes and real windows: starting, arranging, labelling, closing, picking up again.
+      - run: npm test
+      - run: npm run dist:win
+      - uses: actions/upload-artifact@v4
+        with:
+          name: phobos-launcher-windows
+          path: dist/*.exe
+          if-no-files-found: error
+      - name: Publish release
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/*.exe --generate-notes
+
+  # Three real Minecraft 1.12.2 clients on Windows. The runner has no graphics card, so Mesa draws in software.
+  minecraft-on-windows:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Get Mesa
+        shell: bash
+        run: |
+          curl -sSLo mesa.7z https://github.com/pal1000/mesa-dist-win/releases/download/24.3.4/mesa3d-24.3.4-release-msvc.7z
+          7z x mesa.7z -omesa -y > /dev/null
+          ls mesa/x64 | head -40
+      - name: Launch three clients
+        shell: bash
+        env:
+          MESA_DLLS: ${{ github.workspace }}/mesa/x64
+          GALLIUM_DRIVER: llvmpipe
+          HOLD: 20
+          SHOT: ${{ github.workspace }}/screen.png
+        run: npx tsx test/real/run.ts "$RUNNER_TEMP/phobos data" 1.12.2 forge 14.23.5.2860 3
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-screen
+          path: screen.png
+          if-no-files-found: ignore
