@@ -14,6 +14,7 @@ import { LinuxPlatform, WindowsPlatform } from '../core/platform.ts'
 import { findPrism } from '../core/prism.ts'
 import { getManifest } from '../core/versions.ts'
 import { askForCode, cancelLogin } from './login.ts'
+import { Updates } from './updates.ts'
 
 const WIN = process.platform === 'win32'
 const resources = app.isPackaged ? process.resourcesPath : path.join(app.getAppPath(), 'resources')
@@ -28,6 +29,7 @@ else void main()
 let win: BrowserWindow | undefined
 let tray: Tray | undefined
 let engine: Engine
+let updates: Updates
 let quitting = false
 
 function send<K extends keyof Events>(event: K, payload: Events[K]) {
@@ -134,7 +136,11 @@ function api(): Api {
       return r.filePath
     },
     saveLineup: (lineup) => engine.saveLineup(lineup),
-    updateSettings: (patch) => engine.updateSettings(patch),
+    async updateSettings(patch) {
+      const before = engine.settings.autoUpdate
+      await engine.updateSettings(patch)
+      if (engine.settings.autoUpdate !== before) updates.automatic(engine.settings.autoUpdate)
+    },
 
     createInstance: async (name, mc, loader) => {
       const inst = await engine.createInstance(name, mc, loader)
@@ -245,6 +251,17 @@ function api(): Api {
       return inst
     },
 
+    getUpdate: async () => updates.state,
+    checkUpdate: () => updates.check(true),
+    async installUpdate() {
+      if (updates.state.phase === 'manual') return shell.openExternal(updates.page)
+      const { sessions, jobs } = engine.state()
+      // Games that are up do not need the launcher. The ones still in line would never start.
+      if (sessions.some((s) => s.phase === 'queued' || s.phase === 'preparing')) throw new Error('Some games are still waiting to start. Try again once they are up.')
+      if (jobs.some((j) => !j.error)) throw new Error('Something is still being installed. Try again when it is done.')
+      updates.install()
+    },
+
     ping: (address) => pingServer(address),
     async openFolder(kind, id = '') {
       const dir =
@@ -290,6 +307,8 @@ async function main() {
     }
   })
   await engine.open()
+  updates = new Updates((s) => send('update', s))
+  updates.automatic(engine.settings.autoUpdate)
   const handlers = api() as unknown as Record<string, (...a: unknown[]) => Promise<unknown>>
   ipcMain.handle('call', async (_e, name: string, args: unknown[]) => {
     try {

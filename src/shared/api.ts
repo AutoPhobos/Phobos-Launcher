@@ -1,6 +1,6 @@
 import type {
   Account, AppState, DevicePrompt, Instance, Lineup, LinkedBuild, Loader, LoaderKind, LoaderVersionInfo, LogLine, McVersionInfo,
-  ModFile, PrismInstance, ServerStatus, Settings
+  ModFile, PrismInstance, ServerStatus, Settings, UpdateState
 } from './types.ts'
 
 export type InstanceEdit = Partial<
@@ -52,6 +52,11 @@ export interface Api {
   findPrism(pick: boolean): Promise<PrismInstance[]>
   importPrism(src: PrismInstance): Promise<Instance>
 
+  getUpdate(): Promise<UpdateState>
+  checkUpdate(): Promise<void>
+  /** Restarts into the new version, or opens its page where the launcher cannot replace itself. */
+  installUpdate(): Promise<void>
+
   ping(address: string): Promise<ServerStatus>
   openFolder(kind: FolderKind, id?: string): Promise<void>
   openUrl(url: string): Promise<void>
@@ -61,6 +66,7 @@ export interface Events {
   state: AppState
   log: { id: string; lines: LogLine[] }
   device: DevicePrompt | null
+  update: UpdateState
 }
 
 export interface Bridge {

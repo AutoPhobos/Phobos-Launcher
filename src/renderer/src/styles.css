@@ -90,6 +90,7 @@ code { font-family: var(--mono); font-size: .84em; font-stretch: 80%; color: var
 .top nav { display: flex; gap: 6px; -webkit-app-region: no-drag; }
 .top nav button { position: relative; padding: 8px 12px; font-weight: 500; text-shadow: 0 1px 6px #0b0712; }
 .top nav button::after { content: ''; position: absolute; left: 12px; right: 12px; bottom: 2px; height: 4px; background: var(--frost); scale: 0 1; transition: scale .18s steps(5); }
+.top > .button { margin-left: auto; -webkit-app-region: no-drag; }
 .top nav button:hover::after { scale: .35 1; }
 .top nav [aria-current]::after, .top nav [aria-current]:hover::after { scale: 1 1; }
 
@@ -303,6 +304,8 @@ dialog form { display: grid; gap: 16px; }
 dialog footer { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
 dialog .rows { max-height: 46vh; overflow-y: auto; margin-top: 10px; }
 .code { display: block; margin: 18px auto; padding: 8px 20px; background: var(--deep); font: 400 54px/1 var(--pixel); user-select: text; }
+
+.update { display: flex; align-items: center; gap: 14px; }
 
 /* ------------------------------------------------------------- notices */
 .notices { position: fixed; right: calc(20px + var(--panel, 0px)); top: 64px; width: 330px; display: grid; gap: 8px; z-index: 10; pointer-events: none; }

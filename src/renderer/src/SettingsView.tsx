@@ -1,8 +1,21 @@
-import type { Settings } from '../../shared/types.ts'
-import { api, attempt, useApp } from './store.ts'
+import type { Settings, UpdateState } from '../../shared/types.ts'
+import { api, attempt, update, useApp, useCell } from './store.ts'
 import { Button, Field, MemorySlider, NumberInput, Switch, TextInput } from './ui.tsx'
 
+function updateText(u: UpdateState): string {
+  switch (u.phase) {
+    case 'checking': return 'Looking for a new version'
+    case 'current': return 'This is the newest version.'
+    case 'downloading': return `Downloading ${u.version}, ${Math.round((u.progress ?? 0) * 100)}%`
+    case 'ready': return `${u.version} is ready. It goes in when you close the launcher. Games keep running.`
+    case 'manual': return `${u.version} is out. The portable launcher cannot replace itself. The installed one does.`
+    case 'failed': return 'Could not reach GitHub, or the new release is still being built. Try again in a few minutes.'
+    default: return ''
+  }
+}
+
 export function SettingsView() {
+  const u = useCell(update)
   const app = useApp()
   const s = app.settings
   const set = (p: Partial<Settings>) => void attempt(() => api.updateSettings(p))
@@ -39,6 +52,17 @@ export function SettingsView() {
         <h3>This launcher</h3>
         <Switch label="Stay in the tray while games run" hint="Games keep running when the launcher closes either way. In the tray it can still restart crashed ones." on={s.keepInTray} set={(keepInTray) => set({ keepInTray })} />
         <Switch label="Calm motion" hint="Holds the camera and everyone on the moon still." on={s.calmMotion} set={(calmMotion) => set({ calmMotion })} />
+        {u.phase !== 'off' && (
+          <>
+            <Switch label="Keep the launcher up to date" hint="Downloads new versions from GitHub in the background and installs them when you close the launcher." on={s.autoUpdate} set={(autoUpdate) => set({ autoUpdate })} />
+            <div className="update">
+              {u.phase === 'ready' || u.phase === 'manual'
+                ? <Button kind="main" onClick={() => void attempt(() => api.installUpdate())}>{u.phase === 'ready' ? 'Restart now' : 'Open download page'}</Button>
+                : <Button disabled={u.phase === 'checking' || u.phase === 'downloading'} onClick={() => void attempt(() => api.checkUpdate())}>Check now</Button>}
+              <p className="hint" role="status">{updateText(u)}</p>
+            </div>
+          </>
+        )}
         <Field label="Downloads at the same time"><NumberInput value={s.downloadConcurrency} commit={(downloadConcurrency) => set({ downloadConcurrency })} unit="files" /></Field>
       </section>
       <section>

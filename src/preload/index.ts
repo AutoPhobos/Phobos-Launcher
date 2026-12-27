@@ -1,7 +1,7 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import type { Bridge } from '../shared/api.ts'
 
-const events = ['state', 'log', 'device']
+const events = ['state', 'log', 'device', 'update']
 
 const bridge: Bridge = {
   call: (name, args) => ipcRenderer.invoke('call', name, args),

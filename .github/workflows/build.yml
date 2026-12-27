@@ -27,6 +27,16 @@ jobs:
       # Real processes and real windows: starting, arranging, labelling, closing, picking up again.
       - run: npm test
       - run: npm run dist:win
+      # Launchers compare the version in latest.yml with their own, so a wrong tag would never reach them.
+      - name: Compare tag and version
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        run: |
+          version=$(node -p "require('./package.json').version")
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::The release is called $GITHUB_REF_NAME, but this is version $version. Name it v$version."
+            exit 1
+          fi
       - uses: actions/upload-artifact@v4
         with:
           name: phobos-launcher-windows
@@ -38,12 +48,38 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         # A release made on the website is already there and only needs the files.
+        # latest.yml goes last: installed launchers download the new version as soon as it is there.
         run: |
           if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
-            gh release upload "$GITHUB_REF_NAME" dist/*.exe --clobber
+            gh release upload "$GITHUB_REF_NAME" dist/*.exe dist/*.blockmap --clobber
           else
-            gh release create "$GITHUB_REF_NAME" dist/*.exe --generate-notes
+            gh release create "$GITHUB_REF_NAME" dist/*.exe dist/*.blockmap --generate-notes
           fi
+          gh release upload "$GITHUB_REF_NAME" dist/latest.yml --clobber
+
+  # Installs the launcher and lets it update itself. If that breaks, everybody has to reinstall by hand.
+  update-on-windows:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npx electron-builder --win nsis --publish never -c.directories.output=dist-old
+      - run: npx electron-builder --win nsis --publish never -c.directories.output=dist-new -c.extraMetadata.version=99.0.0
+      - run: npx tsx test/real/update.ts dist-old dist-new
+        env:
+          SHOT: ${{ github.workspace }}/update.png
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: update-screen
+          path: update.png
+          if-no-files-found: ignore
 
   # Three real Minecraft 1.12.2 clients on Windows. The runner has no graphics card, so Mesa draws in software.
   minecraft-on-windows:

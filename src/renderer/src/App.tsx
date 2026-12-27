@@ -7,8 +7,8 @@ import { Dock, Inspector, Tag, useGames, type Game } from './Play.tsx'
 import { MoonScene, type View } from './scene.ts'
 import { SettingsView } from './SettingsView.tsx'
 import { skinOf } from './skin.ts'
-import { api, attempt, toasts, useApp, useCell } from './store.ts'
-import { IconButton, Player } from './ui.tsx'
+import { api, attempt, toasts, update, useApp, useCell } from './store.ts'
+import { Button, IconButton, Player } from './ui.tsx'
 
 const VIEWS: { id: View; label: string }[] = [
   { id: 'play', label: 'Play' },
@@ -109,6 +109,17 @@ function Jobs() {
   )
 }
 
+/** Only there when a new version is. It goes in by itself when the launcher closes, so this is for the impatient. */
+function NewVersion() {
+  const u = useCell(update)
+  if (u.phase !== 'ready' && u.phase !== 'manual') return null
+  return (
+    <Button onClick={() => void attempt(() => api.installUpdate())} title={u.phase === 'ready' ? 'Takes a few seconds. Your games keep running.' : undefined}>
+      {u.phase === 'ready' ? `Restart to get ${u.version}` : `Download ${u.version}`}
+    </Button>
+  )
+}
+
 export function App() {
   const state = useGames()
   const [view, setView] = useState<View>('play')
@@ -158,6 +169,7 @@ export function App() {
             <button key={v.id} type="button" aria-current={v.id === view ? 'page' : undefined} onClick={() => setView(v.id)}>{v.label}</button>
           ))}
         </nav>
+        <NewVersion />
       </header>
       {view === 'play' && (
         <>

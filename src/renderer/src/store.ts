@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import type { Api, Bridge, Events } from '../../shared/api.ts'
-import type { AppState, LogLine } from '../../shared/types.ts'
+import type { AppState, LogLine, UpdateState } from '../../shared/types.ts'
 
 declare global {
   interface Window {
@@ -40,6 +40,7 @@ export const useCell = <T,>(c: Cell<T>) => useSyncExternalStore(c.subscribe, c.g
 
 export const appState = cell<AppState | undefined>(undefined)
 export const device = cell<Events['device']>(null)
+export const update = cell<UpdateState>({ phase: 'off' })
 export const useApp = () => useCell(appState)!
 
 export interface Toast {
@@ -77,5 +78,7 @@ export async function connect() {
   window.phobos.on('state', (s) => appState.set(s))
   window.phobos.on('log', ({ id, lines }) => logSubs.get(id)?.forEach((f) => f(lines)))
   window.phobos.on('device', (d) => device.set(d))
+  window.phobos.on('update', (u) => update.set(u))
+  update.set(await api.getUpdate())
   appState.set(await api.getState())
 }

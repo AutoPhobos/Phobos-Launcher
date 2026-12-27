@@ -11,6 +11,8 @@ Windows 10 or 11, 64-bit. Download one of these from the [newest release](../../
 - `Phobos-Launcher-Setup-…exe` installs for your user, no admin rights needed.
 - `Phobos-Launcher-Portable-…exe` runs without installing.
 
+The installed launcher keeps itself up to date: it downloads new releases in the background and installs them when you close it. Your games keep running. You can turn this off in Settings. The portable one only tells you when there is a new version.
+
 To try changes that are not released yet, sign in to GitHub, open the newest green run under [Actions](../../actions/workflows/build.yml) and download `phobos-launcher-windows` at the bottom of the page.
 
 The files are not signed, so Windows may show a SmartScreen warning the first time.
@@ -60,6 +62,13 @@ Everything is in `%APPDATA%\Phobos Launcher`:
 | `instances/<id>/clients/Game 2`, … | Folders of the extra games |
 | `instances/<id>/alts-backup` | Older versions of your alt lists |
 | `sessions/<id>` | Log of one launch |
+
+## Releasing
+
+1. Raise `version` in `package.json` and push it to `main`.
+2. [Make a release](../../releases/new) with a new tag of the same number, such as `v1.2.0`.
+
+The build adds the files a few minutes later. As soon as `latest.yml` is there, installed launchers pick the version up.
 
 ## Building
 

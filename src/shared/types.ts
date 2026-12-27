@@ -156,6 +156,16 @@ export interface Settings {
   /** Azure application (client) id. Empty: the built-in sign-in window. */
   azureClientId: string
   downloadConcurrency: number
+  /** Fetch new versions of the launcher and install them when it closes. */
+  autoUpdate: boolean
+}
+
+export interface UpdateState {
+  /** `off`: this build cannot update itself. `manual`: there is a new version, but it has to be downloaded by hand. */
+  phase: 'off' | 'idle' | 'checking' | 'current' | 'downloading' | 'ready' | 'manual' | 'failed'
+  version?: string
+  /** 0..1 */
+  progress?: number
 }
 
 export interface Job {
@@ -246,5 +256,6 @@ export const DEFAULT_SETTINGS: Settings = {
   keepInTray: true,
   calmMotion: false,
   azureClientId: '',
-  downloadConcurrency: 24
+  downloadConcurrency: 24,
+  autoUpdate: true
 }
