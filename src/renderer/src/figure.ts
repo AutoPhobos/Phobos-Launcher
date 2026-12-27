@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { parts, rng, type Part, type Skin } from './skin.ts'
 
 /** What a figure on the ground is showing. */
-export type Mood = 'stone' | 'sitting' | 'waking' | 'awake' | 'fallen'
+export type Mood = 'stone' | 'waking' | 'awake' | 'fallen'
 
 const PX = 1 / 16
 const BLUE = new THREE.Color('#8fcbff')
@@ -42,6 +42,14 @@ function box({ size: [w, h, d] }: Part, [u, v]: [number, number], grow: number):
   return g
 }
 
+function picture(skin: Skin) {
+  const t = new THREE.CanvasTexture(skin.canvas)
+  t.magFilter = t.minFilter = THREE.NearestFilter
+  t.generateMipmaps = false
+  t.colorSpace = THREE.SRGBColorSpace
+  return t
+}
+
 const ease = (from: number, to: number, dt: number, speed: number) => from + (to - from) * (1 - Math.exp(-dt * speed))
 
 export class Figure {
@@ -51,6 +59,7 @@ export class Figure {
   private limb = {} as Record<Limb, THREE.Group>
   private geometries: THREE.BufferGeometry[] = []
   private texture: THREE.CanvasTexture
+  private skin: Skin
   private material: THREE.MeshStandardMaterial
   private uniforms = {
     uWake: { value: 0 },
@@ -62,7 +71,6 @@ export class Figure {
   }
   mood: Mood = 'stone'
   private progress = 0
-  private sit = 0
   private fall = 0
   private life = 0
   private cheer = -1
@@ -85,11 +93,8 @@ export class Figure {
     const r = rng([...id].reduce((n, c) => n * 31 + c.charCodeAt(0), 7) | 0)
     this.phase = r() * 10
     this.stance = r() - 0.5
-    this.texture = new THREE.CanvasTexture(skin.canvas)
-    this.texture.magFilter = THREE.NearestFilter
-    this.texture.minFilter = THREE.NearestFilter
-    this.texture.generateMipmaps = false
-    this.texture.colorSpace = THREE.SRGBColorSpace
+    this.skin = skin
+    this.texture = picture(skin)
     this.material = new THREE.MeshStandardMaterial({ map: this.texture, alphaTest: 0.5, roughness: 0.92, metalness: 0, side: THREE.DoubleSide })
     this.material.onBeforeCompile = (s) => {
       Object.assign(s.uniforms, this.uniforms)
@@ -119,11 +124,38 @@ export class Figure {
         )
         .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += uGlow * uGlow * rim * 1.5 + diffuseColor.rgb * uFocus * .10;')
     }
-    const p = parts(skin.slim)
+    for (const name of Object.keys(JOINTS) as Limb[]) {
+      const g = new THREE.Group()
+      g.position.set(JOINTS[name].x * PX, JOINTS[name].y * PX, 0)
+      this.limb[name] = g
+      this.pose.add(g)
+    }
+    this.build()
+    this.pose.scale.setScalar(0.9375)
+    this.group.add(this.pose)
+  }
+
+  /** Another player: the colours of the new skin climb up over stone, like at the start. */
+  dress(skin: Skin) {
+    if (skin === this.skin) return
+    this.skin = skin
+    this.texture.dispose()
+    this.material.map = this.texture = picture(skin)
+    this.build()
+    if (this.mood !== 'awake') return
+    this.uniforms.uWake.value = 0
+    this.cheer = 0
+  }
+
+  private build() {
+    this.geometries.forEach((g) => g.dispose())
+    this.geometries = []
+    const p = parts(this.skin.slim)
     for (const name of Object.keys(JOINTS) as Limb[]) {
       const j = JOINTS[name]
       const part = p[name]
-      const g = new THREE.Group()
+      const g = this.limb[name]
+      g.clear()
       const arm = name === 'armR' ? -part.size[0] / 2 : name === 'armL' ? part.size[0] / 2 : 0
       const middle = name === 'head' ? part.size[1] / 2 : part.size[1] / 2 - j.drop
       for (const [at, grow] of [[part.at, 0], [part.over, name === 'head' ? 0.5 : 0.27]] as const) {
@@ -137,12 +169,7 @@ export class Figure {
         this.geometries.push(geo)
         g.add(m)
       }
-      g.position.set(j.x * PX, j.y * PX, 0)
-      this.limb[name] = g
-      this.pose.add(g)
     }
-    this.pose.scale.setScalar(0.9375)
-    this.group.add(this.pose)
   }
 
   set(mood: Mood, progress: number) {
@@ -173,7 +200,6 @@ export class Figure {
     u.uHurt.value = ease(u.uHurt.value, this.mood === 'fallen' ? 1 : 0, dt, 2.5 * speed)
     u.uGlow.value = this.mood === 'fallen' ? CORAL : BLUE
     u.uFocus.value = ease(u.uFocus.value, this.selected ? 1 : 0, dt, 6 * speed)
-    this.sit = ease(this.sit, this.mood === 'sitting' ? 1 : 0, dt, 5 * speed)
     this.fall = this.mood === 'fallen' ? Math.min(1, this.fall + k * 1.5) : ease(this.fall, 0, dt, 4 * speed)
     this.life = ease(this.life, this.mood === 'awake' ? 1 : 0, dt, 2 * speed)
 
@@ -195,7 +221,7 @@ export class Figure {
     const swing = Math.sin(t * 9) * 0.6 * this.walk
     const breath = Math.sin(t * 1.5) * this.life
     // Awake, the head follows the pointer. The body only turns a little with it.
-    const want = this.life > 0.3 && !this.sit ? gaze.clone().sub(here) : undefined
+    const want = this.life > 0.3 ? gaze.clone().sub(here) : undefined
     const yaw = want ? THREE.MathUtils.clamp(Math.atan2(want.x, want.z) - this.facing, -0.95, 0.95) : this.stance * 0.35
     const pitch = want ? THREE.MathUtils.clamp(-Math.atan2(want.y - 1.6, Math.hypot(want.x, want.z)), -0.5, 0.45) : 0.02
     this.look.yaw = ease(this.look.yaw, yaw, dt, 5 * speed)
@@ -212,17 +238,16 @@ export class Figure {
       if (c >= 1) this.cheer = -1
     }
 
-    const s = this.sit
-    head.rotation.set(this.look.pitch + breath * 0.012 - 0.06 * s, this.look.yaw * (1 - 0.4 * s), 0)
+    head.rotation.set(this.look.pitch + breath * 0.012, this.look.yaw, 0)
     body.rotation.set(0, 0, 0)
-    armR.rotation.set(swing + 0.5 * s + breath * 0.02, 0, -0.05 - breath * 0.022 - 0.04 * Math.abs(this.stance))
-    armL.rotation.set(-swing + 0.5 * s - breath * 0.02, 0, 0.05 + breath * 0.022)
+    armR.rotation.set(swing + breath * 0.02, 0, -0.05 - breath * 0.022 - 0.04 * Math.abs(this.stance))
+    armL.rotation.set(-swing - breath * 0.02, 0, 0.05 + breath * 0.022)
     if (wave) {
       armR.rotation.z = -wave * (2.55 + 0.22 * Math.sin(t * 13))
       armR.rotation.x *= 1 - wave
     }
-    legR.rotation.set(-swing - 1.42 * s, 0.24 * s, 0)
-    legL.rotation.set(swing - 1.42 * s, -0.24 * s, 0)
+    legR.rotation.set(-swing, 0, 0)
+    legL.rotation.set(swing, 0, 0)
     // Tips over backwards and bounces once.
     const f = this.fall
     const tip = f < 0.62 ? (f / 0.62) ** 2 : 1 - 0.08 * Math.sin(((f - 0.62) / 0.38) * Math.PI)
@@ -231,11 +256,11 @@ export class Figure {
       armL.rotation.z += 0.7 * tip
       legL.rotation.z += 0.16 * tip
     }
-    this.pose.rotation.set((-Math.PI / 2) * tip, (this.facing + 0.62 * s * Math.sign(this.stance || 1)) * (1 - tip) + (this.facing + this.stance) * tip, 0, 'YXZ')
-    this.pose.position.set(0, hop - 0.62 * s + 0.14 * tip, 0.85 * tip)
+    this.pose.rotation.set((-Math.PI / 2) * tip, this.facing * (1 - tip) + (this.facing + this.stance) * tip, 0, 'YXZ')
+    this.pose.position.set(0, hop + 0.14 * tip, 0.85 * tip)
     const grown = 1 - (1 - this.born) ** 3
     this.pose.scale.setScalar(0.9375 * (this.leaving >= 0 ? Math.max(0.001, 1 - this.leaving ** 2) : 0.4 + 0.6 * grown))
-    return this.mood === 'waking' || Math.abs(u.uWake.value - goal) > 0.004 || far > 0.002 || this.walk > 0.001 || Math.abs(this.look.yaw - yaw) > 0.002 || this.leaving >= 0 || this.born < 1 || (this.fall > 0.001 && this.fall < 1) || (this.sit > 0.002 && this.sit < 0.998)
+    return this.mood === 'waking' || Math.abs(u.uWake.value - goal) > 0.004 || far > 0.002 || this.walk > 0.001 || Math.abs(this.look.yaw - yaw) > 0.002 || this.leaving >= 0 || this.born < 1 || (this.fall > 0.001 && this.fall < 1)
   }
 
   dispose() {

@@ -33,7 +33,7 @@ const CRATERS = [
   { x: -30, z: -30, r: 9, d: 4 }
 ]
 
-/** Where the ledge the crew stands on breaks off, towards the viewer. */
+/** Where the ledge the players stand on breaks off, towards the viewer. */
 const brink = (x: number) => 2 + Math.round((smooth(x * 0.31 + 20, 3) - 0.5) * 2.4) + (Math.abs(x) > 9 ? Math.round((Math.abs(x) - 9) * 0.35) : 0)
 
 function height(x: number, z: number): number {
@@ -47,7 +47,7 @@ function height(x: number, z: number): number {
     if (d < 1) h += c.d * (d * d - 1)
     h += c.d * 0.42 * Math.exp(-(((d - 1.08) / 0.24) ** 2))
   }
-  // Level where the crew stands.
+  // Level where the players stand.
   h *= 1 - step(11, 7.5, Math.abs(x)) * step(-9, -4, z)
   // The ground curves away. On a moon this small you can see it.
   h -= Math.max(0, away - 9) ** 2 / 170

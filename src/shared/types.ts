@@ -18,9 +18,9 @@ export interface LinkedBuild {
 }
 
 export type ClientSettingsMode =
-  /** Extra clients take a fresh copy of the main client's settings at every launch. */
+  /** Extra games take a fresh copy of the first one's settings at every launch. */
   | 'mirror'
-  /** Every account keeps its own settings, copied from the main client once. */
+  /** Every game keeps its own settings, copied from the first one once. */
   | 'own'
 
 export interface Instance {
@@ -35,12 +35,10 @@ export interface Instance {
   width: number
   height: number
   settingsMode: ClientSettingsMode
-  /** The account that owns the main game folder when settingsMode is `own`. */
-  homeAccountId?: string
   links: LinkedBuild[]
   createdAt: number
   lastPlayedAt?: number
-  /** Total play time in milliseconds, all clients added together. */
+  /** Total play time in milliseconds, all games added together. */
   playedMs: number
 }
 
@@ -56,24 +54,31 @@ export interface Account {
   addedAt: number
 }
 
-/** One client in a crew: who plays, with what, and where. */
-export interface Seat {
-  id: string
-  accountId: string
-  instanceId: string
-  /** `host` or `host:port`. Empty: start in the main menu. */
-  server: string
-  /** Low graphics, low frame rate, no sound and less memory, for clients that only idle or run a bot. */
+/** One of the games that are launched together. */
+export interface Slot {
+  /** Empty: "Game" and its number. */
+  name: string
+  /** Low graphics, low frame rate, no sound and less memory, for games that only idle or run a bot. */
   lite: boolean
   /** Start again by itself after a crash. */
   relaunch: boolean
-  enabled: boolean
 }
 
-export interface Crew {
-  id: string
-  name: string
-  seats: Seat[]
+/** What the launch button starts: one instance, as often as there are slots. Alts are picked inside the games. */
+export interface Lineup {
+  instanceId: string
+  accountId: string
+  slots: Slot[]
+}
+export const MAX_GAMES = 12
+
+export interface LaunchSpec extends Slot {
+  instanceId: string
+  accountId: string
+  /** Place in the line-up, from 0. It decides the game folder, so a game finds its own settings again. */
+  slot: number
+  /** `host` or `host:port` to join right away. */
+  server?: string
 }
 
 export type SessionPhase =
@@ -99,9 +104,14 @@ export interface Session {
   id: string
   instanceId: string
   instanceName: string
+  slot: number
+  name: string
+  /** The account it was launched with. */
   accountId: string
   accountName: string
-  server: string
+  /** Who is signed in right now, which changes when an alt is picked in the game. */
+  player: string
+  playerSkin?: string
   lite: boolean
   relaunch: boolean
   phase: SessionPhase
@@ -137,7 +147,7 @@ export interface Settings {
   staggerSeconds: number
   tileAfterLaunch: boolean
   labelWindows: boolean
-  /** Stops clients from opening the pause menu when another window has focus. */
+  /** Stops games from opening the pause menu when another window has focus. */
   runUnfocused: boolean
   liteMemoryMb: number
   liteFps: number
@@ -158,8 +168,7 @@ export interface Job {
 export interface AppState {
   instances: Instance[]
   accounts: Account[]
-  crews: Crew[]
-  activeCrewId: string
+  lineup: Lineup
   settings: Settings
   sessions: Session[]
   jobs: Job[]

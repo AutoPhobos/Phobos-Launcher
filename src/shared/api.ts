@@ -1,11 +1,10 @@
 import type {
-  Account, AppState, Crew, DevicePrompt, Instance, LinkedBuild, Loader, LoaderKind, LoaderVersionInfo, LogLine, McVersionInfo,
-  ModFile, PrismInstance, Seat, ServerStatus, Settings
+  Account, AppState, DevicePrompt, Instance, Lineup, LinkedBuild, Loader, LoaderKind, LoaderVersionInfo, LogLine, McVersionInfo,
+  ModFile, PrismInstance, ServerStatus, Settings
 } from './types.ts'
 
-export type SeatSpec = Omit<Seat, 'id' | 'enabled'>
 export type InstanceEdit = Partial<
-  Pick<Instance, 'name' | 'memoryMb' | 'jvmArgs' | 'javaPath' | 'width' | 'height' | 'settingsMode' | 'homeAccountId' | 'loader' | 'mcVersion'>
+  Pick<Instance, 'name' | 'memoryMb' | 'jvmArgs' | 'javaPath' | 'width' | 'height' | 'settingsMode' | 'loader' | 'mcVersion'>
 >
 export type FolderKind = 'instance' | 'mods' | 'game' | 'client' | 'data'
 
@@ -13,7 +12,8 @@ export type FolderKind = 'instance' | 'mods' | 'game' | 'client' | 'data'
 export interface Api {
   getState(): Promise<AppState>
 
-  launch(seats: SeatSpec[]): Promise<string[]>
+  /** Starts these places of the line-up. The ones that are up already are left alone. */
+  play(slots: number[]): Promise<void>
   stop(id: string): Promise<void>
   kill(id: string): Promise<void>
   stopAll(): Promise<void>
@@ -23,7 +23,7 @@ export interface Api {
   log(id: string): Promise<LogLine[]>
   saveLog(id: string): Promise<string | undefined>
 
-  saveCrews(crews: Crew[], activeId: string): Promise<void>
+  saveLineup(lineup: Lineup): Promise<void>
   updateSettings(patch: Partial<Settings>): Promise<void>
 
   createInstance(name: string, mc: string, loader: Loader): Promise<Instance>

@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import type { Account, DevicePrompt } from '../shared/types.ts'
 import { HttpError, request, withRetry } from './download.ts'
 import { KeyedMutex, newId, readJson, sleep, writeAtomic } from './fsx.ts'
+import { skinImage } from './players.ts'
 
 /**
  * The public client id of Mojang's own launcher, which open-source launcher libraries such as msmc use too.
@@ -310,12 +311,5 @@ interface Profile {
 }
 
 async function fetchSkin(profile: Profile): Promise<string | undefined> {
-  const url = profile.skins?.find((s) => s.state === 'ACTIVE')?.url.replace('http://', 'https://')
-  if (!url) return undefined
-  try {
-    const res = await request(url, {}, 8000)
-    return `data:image/png;base64,${Buffer.from(await res.arrayBuffer()).toString('base64')}`
-  } catch {
-    return undefined
-  }
+  return skinImage(profile.skins?.find((s) => s.state === 'ACTIVE')?.url)
 }

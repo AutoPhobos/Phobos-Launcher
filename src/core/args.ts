@@ -63,7 +63,7 @@ function collectorFlags(ctx: LaunchContext, user: string[]): string[] {
   // An idle client is happiest with the collector that keeps no threads and no spare memory of its own.
   if (ctx.lite) return ['-XX:+UseSerialGC', '-XX:MinHeapFreeRatio=10', '-XX:MaxHeapFreeRatio=25']
   // Mojang's own G1 settings, plus a thread cap: by default every client would bring one collector thread
-  // per core, and several clients collecting at once then freeze each other.
+  // per core, and several games collecting at once then freeze each other.
   return [
     '-XX:+UnlockExperimentalVMOptions',
     '-XX:+UseG1GC',

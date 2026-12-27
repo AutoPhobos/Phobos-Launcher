@@ -5,13 +5,14 @@ import * as os from 'node:os'
 import * as path from 'node:path'
 import {
   DEFAULT_SETTINGS, DONE_PHASES, LIVE_PHASES,
-  type AppState, type Crew, type Instance, type Job, type Loader, type LogLine, type PrismInstance, type Seat,
-  type Session, type Settings
+  MAX_GAMES,
+  type AppState, type Instance, type Job, type LaunchSpec, type Lineup, type Loader, type LogLine, type PrismInstance,
+  type Session, type Settings, type Slot
 } from '../shared/types.ts'
 import { unzip } from './archive.ts'
 import { buildArgs } from './args.ts'
 import { Accounts, type Vault } from './auth.ts'
-import { applyLite, chooseDir, keepRunningUnfocused, prepareClientDir, type ClientDir } from './clients.ts'
+import { applyLite, chooseDir, keepRunningUnfocused, prepareClientDir, shareAlts } from './clients.ts'
 import { downloadAll, type Download } from './download.ts'
 import { exists, KeyedMutex, newId, readJson, remove, sleep, writeAtomic } from './fsx.ts'
 import { diagnose, LogParser, milestones, Tail } from './gamelog.ts'
@@ -19,6 +20,7 @@ import { ensureJava, windowless } from './java.ts'
 import { ensureLoader, forgetLoader } from './loaders.ts'
 import { refreshLinks, syncMods } from './mods.ts'
 import { Paths } from './paths.ts'
+import { Players } from './players.ts'
 import { tileLayout, type Platform } from './platform.ts'
 import { prismExtras } from './prism.ts'
 import { assetFiles, clientJar, getVanilla, libraryFiles, loggingFile, merge, type LibraryFiles, type ResolvedVersion } from './versions.ts'
@@ -40,7 +42,7 @@ export type Report = (progress: number, note: string) => void
 
 /** What a session needs while it lives, beyond what the interface sees. */
 interface Live {
-  seat: Omit<Seat, 'id' | 'enabled'>
+  seat: LaunchSpec
   batch: string
   dir?: string
   parser: LogParser
@@ -68,8 +70,10 @@ interface Persisted {
 }
 
 interface SavedState {
-  crews: Crew[]
-  activeCrewId: string
+  lineup?: Lineup
+  /** Version 1.0.0 had lists of accounts instead. */
+  crews?: { id: string; seats: { accountId: string; instanceId: string; lite: boolean; relaunch: boolean; enabled: boolean }[] }[]
+  activeCrewId?: string
   settings: Partial<Settings>
 }
 
@@ -85,15 +89,15 @@ export interface EngineOptions {
 }
 
 export type InstancePatch = Partial<
-  Pick<Instance, 'name' | 'memoryMb' | 'jvmArgs' | 'javaPath' | 'width' | 'height' | 'settingsMode' | 'homeAccountId' | 'links' | 'loader' | 'mcVersion'>
+  Pick<Instance, 'name' | 'memoryMb' | 'jvmArgs' | 'javaPath' | 'width' | 'height' | 'settingsMode' | 'links' | 'loader' | 'mcVersion'>
 >
 
 export class Engine {
   readonly paths: Paths
   readonly accounts: Accounts
   private instances = new Map<string, Instance>()
-  private crews: Crew[] = []
-  private activeCrewId = ''
+  private lineup: Lineup = { instanceId: '', accountId: '', slots: [] }
+  private players: Players
   settings: Settings = { ...DEFAULT_SETTINGS }
   private sessions: Session[] = []
   private live = new Map<string, Live>()
@@ -111,6 +115,7 @@ export class Engine {
 
   constructor(private opts: EngineOptions) {
     this.paths = new Paths(opts.root)
+    this.players = new Players(path.join(this.paths.cache, 'players.json'))
     this.accounts = new Accounts(path.join(opts.root, 'accounts.json'), opts.vault, () => this.changed())
   }
 
@@ -125,8 +130,13 @@ export class Engine {
     if (saved) await fs.copyFile(file, `${file}.bak`).catch(() => {})
     else saved = await readJson<SavedState>(`${file}.bak`)
     this.settings = { ...DEFAULT_SETTINGS, ...saved?.settings }
-    this.crews = saved?.crews?.length ? saved.crews : [{ id: newId(), name: 'Main crew', seats: [] }]
-    this.activeCrewId = this.crews.some((c) => c.id === saved?.activeCrewId) ? saved!.activeCrewId : this.crews[0]!.id
+    const old = (saved?.crews?.find((c) => c.id === saved?.activeCrewId) ?? saved?.crews?.[0])?.seats.filter((x) => x.enabled) ?? []
+    const plain: Slot = { name: '', lite: false, relaunch: false }
+    this.lineup = saved?.lineup ?? {
+      instanceId: old[0]?.instanceId ?? '',
+      accountId: old[0]?.accountId ?? '',
+      slots: old.length ? old.slice(0, MAX_GAMES).map(({ lite, relaunch }) => ({ name: '', lite, relaunch })) : [plain, plain]
+    }
     this.readyLines = (await readJson<Record<string, number>>(path.join(p.cache, 'ready-lines.json'))) ?? {}
     for (const id of await fs.readdir(p.instances)) {
       const inst = await readJson<Instance>(path.join(p.instance(id), 'instance.json'))
@@ -151,8 +161,7 @@ export class Engine {
     return {
       instances: [...this.instances.values()].sort((a, b) => a.createdAt - b.createdAt),
       accounts: this.accounts.all(),
-      crews: this.crews,
-      activeCrewId: this.activeCrewId,
+      lineup: this.chosen(),
       settings: this.settings,
       sessions: this.sessions,
       jobs: this.jobs,
@@ -174,7 +183,7 @@ export class Engine {
   }
 
   private async save() {
-    const data: SavedState = { crews: this.crews, activeCrewId: this.activeCrewId, settings: this.settings }
+    const data: SavedState = { lineup: this.lineup, settings: this.settings }
     this.changed()
     await this.lock.run('state', () => writeAtomic(path.join(this.paths.root, 'state.json'), JSON.stringify(data, null, 2)))
   }
@@ -201,10 +210,30 @@ export class Engine {
     await this.save()
   }
 
-  async saveCrews(crews: Crew[], activeCrewId: string) {
-    this.crews = crews.length ? crews : [{ id: newId(), name: 'Main crew', seats: [] }]
-    this.activeCrewId = this.crews.some((c) => c.id === activeCrewId) ? activeCrewId : this.crews[0]!.id
+  /** The line-up, with the first instance and account standing in for ones that were never picked or are gone. */
+  private chosen(): Lineup {
+    const { instanceId, accountId, slots } = this.lineup
+    const accounts = this.accounts.all()
+    const first = [...this.instances.values()].sort((a, b) => a.createdAt - b.createdAt)[0]
+    return {
+      instanceId: this.instances.has(instanceId) ? instanceId : (first?.id ?? ''),
+      accountId: accounts.some((a) => a.id === accountId) ? accountId : (accounts[0]?.id ?? ''),
+      slots
+    }
+  }
+
+  async saveLineup(lineup: Lineup) {
+    this.lineup = { ...lineup, slots: lineup.slots.slice(0, MAX_GAMES) }
+    for (const s of this.sessions) {
+      s.name = this.nameOf(s.slot)
+      const l = this.live.get(s.id)
+      if (l) l.seat.name = this.lineup.slots[s.slot]?.name ?? ''
+    }
     await this.save()
+  }
+
+  private nameOf(slot: number) {
+    return this.lineup.slots[slot]?.name || `Game ${slot + 1}`
   }
 
   // ------------------------------------------------------------ instances
@@ -263,18 +292,16 @@ export class Engine {
   async deleteInstance(id: string, dispose: (dir: string) => Promise<void>) {
     const inst = this.instance(id)
     if (this.sessions.some((s) => s.instanceId === id && !DONE_PHASES.includes(s.phase)))
-      throw new Error(`${inst.name} has running clients. Stop them first.`)
+      throw new Error(`${inst.name} has running games. Stop them first.`)
     await dispose(this.paths.instance(id))
     this.instances.delete(id)
-    this.crews = this.crews.map((c) => ({ ...c, seats: c.seats.filter((s) => s.instanceId !== id) }))
     await this.save()
   }
 
   async removeAccount(id: string) {
     if (this.sessions.some((s) => s.accountId === id && !DONE_PHASES.includes(s.phase)))
-      throw new Error('This account is playing right now. Stop its clients first.')
+      throw new Error('This account is playing right now. Stop its games first.')
     await this.accounts.remove(id)
-    this.crews = this.crews.map((c) => ({ ...c, seats: c.seats.filter((s) => s.accountId !== id) }))
     await this.save()
   }
 
@@ -346,7 +373,7 @@ export class Engine {
   async install(id: string, repair = false) {
     const inst = this.instance(id)
     if (repair && this.sessions.some((s) => s.instanceId === id && LIVE_PHASES.includes(s.phase)))
-      throw new Error('Stop this instance’s clients before repairing it.')
+      throw new Error('Stop this instance’s games before repairing it.')
     const job = this.job(`${repair ? 'Repairing' : 'Getting'} ${inst.name}${repair ? '' : ' ready'}`)
     try {
       if (repair) await forgetLoader(this.paths, inst.mcVersion, inst.loader)
@@ -359,7 +386,7 @@ export class Engine {
 
   // ---------------------------------------------------------- preparation
 
-  /** Clients that start together and need the same version share one install and all see its progress. */
+  /** Games that start together and need the same version share one install and all see its progress. */
   private prepare(inst: Instance, report: Report, deep = false): Promise<Prepared> {
     const key = [inst.mcVersion, inst.loader.kind, inst.loader.version, inst.javaPath, deep].join('|')
     let run = this.installs.get(key)
@@ -414,8 +441,16 @@ export class Engine {
 
   // ------------------------------------------------------------- launching
 
-  /** Queues one client per seat. They start one after another; one failing does not hold up the rest. */
-  launch(seats: Omit<Seat, 'id' | 'enabled'>[]): string[] {
+  /** Starts places of the line-up. The ones that are up already are left alone. */
+  play(slots: number[]) {
+    const { instanceId, accountId, slots: all } = this.chosen()
+    const free = slots.filter((n) => all[n] && !this.sessions.some((s) => s.slot === n && !this.done(s)))
+    for (const s of this.sessions.filter((x) => free.includes(x.slot))) void this.dismiss(s.id)
+    this.launch(free.map((slot) => ({ ...all[slot]!, slot, instanceId, accountId })))
+  }
+
+  /** Queues games. They start one after another; one failing does not hold up the rest. */
+  launch(seats: LaunchSpec[]): string[] {
     const batch = newId()
     const made = seats.map((seat) => this.enqueue(seat, batch, 0, []))
     void this.pump()
@@ -430,9 +465,12 @@ export class Engine {
       id: newId(),
       instanceId: inst.id,
       instanceName: inst.name,
+      slot: seat.slot,
+      name: seat.name || this.nameOf(seat.slot),
       accountId: account.id,
       accountName: account.name,
-      server: seat.server,
+      player: account.name,
+      playerSkin: account.skin,
       lite: seat.lite,
       relaunch: seat.relaunch,
       phase: 'queued',
@@ -499,7 +537,7 @@ export class Engine {
     while (Date.now() < until && !this.done(next) && !this.disposed) {
       if (!byTime && (last.phase === 'ready' || last.phase === 'stopping')) break
       if (this.done(last)) break
-      this.update(next, { note: byTime ? `Starts in ${Math.ceil((until - Date.now()) / 1000)} s` : `Waiting for ${last.accountName} to finish loading` })
+      this.update(next, { note: byTime ? `Starts in ${Math.ceil((until - Date.now()) / 1000)} s` : `Waiting for ${last.name} to finish loading` })
       await sleep(250)
     }
   }
@@ -539,14 +577,15 @@ export class Engine {
     if (cancelled()) return
     const account = this.accounts.get(s.accountId)!
     l.parser = new LogParser([creds.accessToken])
-    this.update(s, { note: 'Setting up its game folder', progress: 0.47, accountName: creds.name })
+    this.update(s, { note: 'Setting up its game folder', progress: 0.47, accountName: creds.name, player: creds.name, playerSkin: account.skin })
 
     const target = await this.lock.run(`dir:${inst.id}`, async () => {
       const busy = new Set([...this.live.values()].flatMap((x) => (x.dir ? [x.dir] : [])))
-      const dir: ClientDir = chooseDir(this.paths, inst, account, s.lite, busy)
+      const dir = chooseDir(this.paths, inst.id, s.slot, s.lite, busy)
       l.dir = dir.dir
-      if (inst.settingsMode === 'own' && dir.isMain && !inst.homeAccountId) inst.homeAccountId = account.id
       if (await refreshLinks(this.paths, inst)) await this.saveInstance(inst)
+      // A locked file must not keep a game from starting.
+      await shareAlts(this.paths, inst.id, dir).catch((e: Error) => this.say(s, `Could not bring over the alts from the other games: ${e.message}`))
       await prepareClientDir(this.paths, inst, dir)
       await syncMods(this.paths, inst.id, dir.dir, dir.isMain)
       if (s.lite) await applyLite(dir.dir, this.settings.liteFps, inst.mcVersion)
@@ -567,7 +606,7 @@ export class Engine {
       creds,
       memoryMb: s.memoryMb,
       lite: s.lite,
-      server: s.server,
+      server: l.seat.server ?? '',
       gameDir: target.dir,
       assetsDir: this.paths.assets,
       gameAssets,
@@ -578,7 +617,7 @@ export class Engine {
       cores: os.cpus().length
     })
     const exe = await windowless(ready.java)
-    this.say(s, `${s.accountName} on ${inst.name}: Minecraft ${inst.mcVersion}${inst.loader.kind === 'vanilla' ? '' : `, ${inst.loader.kind} ${inst.loader.version}`}, ${s.memoryMb} MB`)
+    this.say(s, `${s.name}, ${s.accountName} on ${inst.name}: Minecraft ${inst.mcVersion}${inst.loader.kind === 'vanilla' ? '' : `, ${inst.loader.kind} ${inst.loader.version}`}, ${s.memoryMb} MB`)
     this.say(s, `Game folder: ${target.dir}`)
     this.say(s, `Java: ${exe}`)
 
@@ -627,6 +666,7 @@ export class Engine {
       for (const [i, e] of entries.entries()) {
         const m = milestones(e.text, l.loader, l.mc)
         if (m.crashReport) l.crashReport = m.crashReport
+        if (m.player && m.player !== s.player) this.playing(s, m.player)
         if (m.connectedTo && m.connectedTo !== s.connectedTo) this.update(s, { connectedTo: m.connectedTo })
         if (m.ready && (s.phase === 'starting' || s.phase === 'loading')) this.becameReady(s, l, before + i + 1)
       }
@@ -637,6 +677,14 @@ export class Engine {
         this.update(s, { progress: 0.52 + 0.45 * part })
       }
     }
+  }
+
+  /** Somebody picked another alt in the game. */
+  private playing(s: Session, player: string) {
+    const known = this.accounts.all().find((a) => a.name.toLowerCase() === player.toLowerCase())
+    this.update(s, { player, playerSkin: known?.skin })
+    if (known) return
+    void this.players.skin(player).then((playerSkin) => s.player === player && playerSkin && this.update(s, { playerSkin }))
   }
 
   private becameReady(s: Session, l: Live, line: number) {
@@ -659,7 +707,7 @@ export class Engine {
     this.polling = true
     try {
       const labels: Record<number, string> = {}
-      if (this.settings.labelWindows) for (const s of list) if (s.phase === 'ready') labels[s.pid!] = s.accountName
+      if (this.settings.labelWindows) for (const s of list) if (s.phase === 'ready') labels[s.pid!] = `${s.name} (${s.player})`
       const stats = new Map((await this.opts.platform.poll(list.map((s) => s.pid!), labels)).map((x) => [x.pid, x]))
       const now = Date.now()
       for (const s of list) {
@@ -807,10 +855,10 @@ export class Engine {
     if (s?.pid) await this.opts.platform.focus(s.pid)
   }
 
-  /** Lays all running clients out in a grid, clients you play first and lite ones after them. */
+  /** Lays all running games out in a grid, in their order, lite ones last. */
   async tile() {
     if (!this.opts.platform.canArrange) return 0
-    const list = this.sessions.filter((s) => s.phase === 'ready' && s.pid).sort((a, b) => Number(a.lite) - Number(b.lite))
+    const list = this.sessions.filter((s) => s.phase === 'ready' && s.pid).sort((a, b) => Number(a.lite) - Number(b.lite) || a.slot - b.slot)
     const area = await this.opts.platform.workArea()
     return this.opts.platform.arrange(tileLayout(list.length, area).map((r, i) => ({ ...r, pid: list[i]!.pid! })))
   }
@@ -849,6 +897,14 @@ export class Engine {
         loader: rec!.loader
       }
       this.live.set(id, l)
+      // Version 1.0.0 did not number its games.
+      if (s.slot === undefined) {
+        while (this.sessions.some((x) => x.slot === (s.slot ?? 0))) s.slot = (s.slot ?? 0) + 1
+        s.slot ??= 0
+        l.seat = { ...l.seat, name: '', slot: s.slot }
+      }
+      s.name = this.nameOf(s.slot)
+      s.player ??= s.accountName
       Object.assign(s, { adopted: true, phase: 'loading', note: 'Loading the game', cpu: undefined, rss: undefined })
       this.sessions.push(s)
       await this.readLog(s)

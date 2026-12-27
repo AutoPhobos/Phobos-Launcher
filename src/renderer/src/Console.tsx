@@ -64,10 +64,10 @@ export function Console({ id, close }: { id: string; close: () => void }) {
   const from = Math.max(0, Math.floor(scroll.top / ROW) - 20)
   const to = Math.min(shown.length, Math.ceil((scroll.top + scroll.height) / ROW) + 20)
   return (
-    <section className="sheet console" aria-label={`Log of ${s.accountName}`}>
+    <section className="sheet console" aria-label={`Log of ${s.name}`}>
       <header>
         <div>
-          <h2>{s.accountName}</h2>
+          <h2>{s.name}</h2>
           <p className={tone(s)}>
             {PHASES[s.phase]}
             {s.connectedTo && s.phase === 'ready' && ` on ${s.connectedTo}`}

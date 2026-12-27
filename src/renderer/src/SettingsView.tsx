@@ -10,26 +10,26 @@ export function SettingsView() {
     <main className="sheet page settings">
       <h2>Settings</h2>
       <section>
-        <h3>Launching a crew</h3>
+        <h3>Launching several games</h3>
         <div className="choices">
           <button type="button" className={s.stagger === 'ready' ? 'on' : ''} aria-pressed={s.stagger === 'ready'} onClick={() => set({ stagger: 'ready' })}>
             <strong>One after another</strong>
-            <span>The next client starts when the one before has finished loading. The most reliable way.</span>
+            <span>The next game starts when the one before has finished loading. The most reliable way.</span>
           </button>
           <button type="button" className={s.stagger === 'delay' ? 'on' : ''} aria-pressed={s.stagger === 'delay'} onClick={() => set({ stagger: 'delay' })}>
             <strong>By the clock</strong>
-            <span>The next client starts after a fixed time. Faster if your processor can load several at once.</span>
+            <span>The next game starts after a fixed time. Faster if your processor can load several at once.</span>
           </button>
         </div>
-        {s.stagger === 'delay' && <Field label="Time between clients"><NumberInput value={s.staggerSeconds} commit={(staggerSeconds) => set({ staggerSeconds })} unit="seconds" /></Field>}
+        {s.stagger === 'delay' && <Field label="Time between games"><NumberInput value={s.staggerSeconds} commit={(staggerSeconds) => set({ staggerSeconds })} unit="seconds" /></Field>}
         {app.system.canArrangeWindows && <>
           <Switch label="Arrange the windows in a grid when everyone is up" on={s.tileAfterLaunch} set={(tileAfterLaunch) => set({ tileAfterLaunch })} />
-          <Switch label="Put the account name in each window title" on={s.labelWindows} set={(labelWindows) => set({ labelWindows })} />
+          <Switch label="Put the game’s name and its player in the window title" on={s.labelWindows} set={(labelWindows) => set({ labelWindows })} />
         </>}
-        <Switch label="Keep clients running when you switch windows" hint="Turns off “pause on lost focus”, so a client does not drop into its menu when you click another one." on={s.runUnfocused} set={(runUnfocused) => set({ runUnfocused })} />
+        <Switch label="Keep games running when you switch windows" hint="Turns off “pause on lost focus”, so a game does not drop into its menu when you click another one." on={s.runUnfocused} set={(runUnfocused) => set({ runUnfocused })} />
       </section>
       <section>
-        <h3>Lite clients</h3>
+        <h3>Lite games</h3>
         <div className="grid">
           <Field label="Memory"><MemorySlider value={s.liteMemoryMb} totalMb={Math.min(app.system.totalMemMb, 5461)} commit={(liteMemoryMb) => set({ liteMemoryMb })} /></Field>
           <Field label="Frame rate"><NumberInput value={s.liteFps} commit={(liteFps) => set({ liteFps })} unit="FPS" /></Field>
@@ -37,7 +37,7 @@ export function SettingsView() {
       </section>
       <section>
         <h3>This launcher</h3>
-        <Switch label="Stay in the tray while clients run" hint="Clients keep running when the launcher closes either way. In the tray it can still restart crashed ones." on={s.keepInTray} set={(keepInTray) => set({ keepInTray })} />
+        <Switch label="Stay in the tray while games run" hint="Games keep running when the launcher closes either way. In the tray it can still restart crashed ones." on={s.keepInTray} set={(keepInTray) => set({ keepInTray })} />
         <Switch label="Calm motion" hint="Holds the camera and everyone on the moon still." on={s.calmMotion} set={(calmMotion) => set({ calmMotion })} />
         <Field label="Downloads at the same time"><NumberInput value={s.downloadConcurrency} commit={(downloadConcurrency) => set({ downloadConcurrency })} unit="files" /></Field>
       </section>

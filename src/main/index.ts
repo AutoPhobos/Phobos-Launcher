@@ -95,13 +95,13 @@ function startTray() {
 function updateTray() {
   if (!tray) return
   const live = engine.state().sessions.filter((s) => LIVE_PHASES.includes(s.phase))
-  tray.setToolTip(live.length ? `Phobos: ${live.map((s) => s.accountName).join(', ')}` : 'Phobos Launcher')
+  tray.setToolTip(live.length ? `Phobos: ${live.map((s) => s.name).join(', ')}` : 'Phobos Launcher')
   tray.setContextMenu(
     Menu.buildFromTemplate([
       { label: 'Open Phobos', click: showWindow },
-      { label: `Stop all clients (${live.length})`, enabled: live.length > 0, click: () => void engine.stopAll() },
+      { label: `Stop all games (${live.length})`, enabled: live.length > 0, click: () => void engine.stopAll() },
       { type: 'separator' },
-      { label: 'Quit launcher, keep clients running', click: () => { quitting = true; app.quit() } }
+      { label: 'Quit launcher, keep games running', click: () => { quitting = true; app.quit() } }
     ])
   )
 }
@@ -116,7 +116,7 @@ function api(): Api {
   let loginCancelled = false
   return {
     getState: async () => engine.state(),
-    launch: async (seats) => engine.launch(seats),
+    play: async (slots) => engine.play(slots),
     stop: (id) => engine.stop(id),
     kill: async (id) => engine.kill(id),
     stopAll: () => engine.stopAll(),
@@ -127,13 +127,13 @@ function api(): Api {
     async saveLog(id) {
       const s = engine.state().sessions.find((x) => x.id === id)
       const text = engine.log(id).map((l) => `${l.time ? `[${l.time}] ` : ''}${l.level === 'info' ? '' : `${l.level.toUpperCase()} `}${l.text}`).join('\n')
-      const options = { defaultPath: `${s?.accountName ?? 'client'}-log.txt` }
+      const options = { defaultPath: `${s?.name ?? 'game'} log.txt` }
       const r = win ? await dialog.showSaveDialog(win, options) : await dialog.showSaveDialog(options)
       if (r.canceled || !r.filePath) return undefined
       await fs.writeFile(r.filePath, text)
       return r.filePath
     },
-    saveCrews: (crews, active) => engine.saveCrews(crews, active),
+    saveLineup: (lineup) => engine.saveLineup(lineup),
     updateSettings: (patch) => engine.updateSettings(patch),
 
     createInstance: async (name, mc, loader) => {
@@ -286,7 +286,7 @@ async function main() {
     onLog: (id, lines) => send('log', { id, lines }),
     onSession: (s, event) => {
       if (event === 'ready' || win?.isFocused()) return
-      new Notification({ title: `${s.accountName} ${event === 'crashed' ? 'crashed' : 'could not start'}`, body: s.diagnosis?.title ?? s.note, icon: ICON }).show()
+      new Notification({ title: `${s.name} ${event === 'crashed' ? 'crashed' : 'could not start'}`, body: s.diagnosis?.title ?? s.note, icon: ICON }).show()
     }
   })
   await engine.open()

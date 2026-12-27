@@ -105,6 +105,8 @@ export interface Milestones {
   ready: boolean
   connectedTo?: string
   crashReport?: string
+  /** Who the game is signed in as: at the start, and again whenever a client's alt manager switches. */
+  player?: string
 }
 
 const legacyForge = (loader: string, mc: string) => loader === 'forge' && /^1\.([0-9]|1[0-2])(\.|$)/.test(mc)
@@ -120,6 +122,8 @@ export function milestones(text: string, loader: string, mc: string): Milestones
     out.ready = true
     out.connectedTo = c[2] === '25565' ? c[1]!.replace(/\.$/, '') : `${c[1]!.replace(/\.$/, '')}:${c[2]}`
   }
+  const who = text.includes('[CHAT]') ? null : /\b(?:Setting user: |(?:user|account|session) is now |logged in as )(\w{3,16})\W*$/i.exec(text)
+  if (who) out.player = who[1]
   const r = /#@!@# Game crashed! Crash report saved to: #@!@# (.+)$/.exec(text)
   if (r) out.crashReport = r[1]!.trim()
   return out
@@ -128,11 +132,11 @@ export function milestones(text: string, loader: string, mc: string): Milestones
 const CASES: [RegExp, (m: RegExpExecArray) => Diagnosis][] = [
   [
     /java\.lang\.OutOfMemoryError: (Java heap space|GC overhead)/,
-    () => ({ title: 'The client ran out of memory', detail: 'Give this instance more memory in its settings. 1.12.2 clients are comfortable with 2 to 3 GB.' })
+    () => ({ title: 'The game ran out of memory', detail: 'Give this instance more memory in its settings. 1.12.2 clients are comfortable with 2 to 3 GB.' })
   ],
   [
     /Could not reserve enough space|insufficient memory for the Java Runtime|errno=12|The paging file is too small/,
-    () => ({ title: 'Windows had no memory left for this client', detail: 'Close something, run fewer clients, or lower the memory per client. Lite clients need far less.' })
+    () => ({ title: 'Windows had no memory left for this game', detail: 'Close something, open fewer games, or lower the memory per game. Lite games need far less.' })
   ],
   [
     /UnsupportedClassVersionError: (\S+).*class file version (\d+)/,
@@ -164,7 +168,7 @@ const CASES: [RegExp, (m: RegExpExecArray) => Diagnosis][] = [
   ],
   [
     /GL_OUT_OF_MEMORY|OpenGL error 1285|1285: Out of memory/i,
-    () => ({ title: 'The graphics card ran out of memory', detail: 'Too many clients draw at full quality. Turn on Lite for the ones you are not playing.' })
+    () => ({ title: 'The graphics card ran out of memory', detail: 'Too many games draw at full quality. Turn on Lite for the ones you are not playing.' })
   ],
   [
     /EXCEPTION_ACCESS_VIOLATION[\s\S]{0,900}?# C\s+\[([\w.-]+)/,

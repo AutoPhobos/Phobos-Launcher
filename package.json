@@ -1,8 +1,8 @@
 {
   "name": "phobos-launcher",
   "productName": "Phobos Launcher",
-  "version": "1.0.0",
-  "description": "Minecraft launcher for anarchy servers. Runs several clients at once, each in its own sandboxed folder.",
+  "version": "1.1.0",
+  "description": "Minecraft launcher for anarchy servers. Opens the same game several times, each in its own folder.",
   "author": "AutoPhobos",
   "homepage": "https://github.com/AutoPhobos/Phobos-Launcher",
   "main": "out/main/index.js",

@@ -5,7 +5,7 @@ import { Figure, type Mood } from './figure.ts'
 import { ground, groundAt } from './ground.ts'
 import { rng, type Skin } from './skin.ts'
 
-export type View = 'crew' | 'instances' | 'accounts' | 'settings'
+export type View = 'play' | 'instances' | 'accounts' | 'settings'
 
 export interface Person {
   id: string
@@ -19,8 +19,6 @@ export interface Spot {
   x: number
   y: number
 }
-/** Where the empty place at the end of the line is reported. */
-export const NEXT = 'next'
 
 /** Low, from the left and a little behind the viewer. The planet picture is lit the same way. */
 const SUN = new THREE.Vector3(-0.8, 0.52, 0.66).normalize()
@@ -134,14 +132,13 @@ interface Shot {
   shift: number
 }
 
-export class CrewScene {
+export class MoonScene {
   private renderer: THREE.WebGLRenderer
   private scene = new THREE.Scene()
   private camera = new THREE.PerspectiveCamera(FOV, 1, 0.1, 1200)
   private people = new Map<string, Figure>()
   private glows = new Map<string, THREE.Mesh>()
   private order: string[] = []
-  private free: THREE.Vector3 | undefined
   private view: View
   private selected: string | undefined
   private hover: string | undefined
@@ -163,7 +160,6 @@ export class CrewScene {
   private sky = stars()
   private motes = dust()
   private ring = marker('#f5f0ec', 0.85)
-  private place = marker('#f5f0ec', 0.4)
   private stop = new AbortController()
   onSpots: (spots: Spot[]) => void = () => {}
   onPick: (id: string | undefined) => void = () => {}
@@ -192,9 +188,9 @@ export class CrewScene {
     // Light that Mars throws back. It warms every edge that faces the planet.
     const shine = new THREE.DirectionalLight('#ff9a5c', 1.1)
     shine.position.set(3, 7, -30)
-    this.scene.add(this.sky, mars(() => this.wake()), ground(), this.motes, this.ring, this.place, sun, sun.target, shine, new THREE.HemisphereLight('#8a86e0', '#8a4a3a', 1.25))
+    this.scene.add(this.sky, mars(() => this.wake()), ground(), this.motes, this.ring, sun, sun.target, shine, new THREE.HemisphereLight('#8a86e0', '#8a4a3a', 1.25))
     this.shot = this.wanted()
-    // The opening move, once: down from the sky to the crew.
+    // The opening move, once: down from the sky to the ground.
     this.shot.eye.add(new THREE.Vector3(0, 1.4, 5))
     this.shot.look.y += 3.4
 
@@ -249,7 +245,7 @@ export class CrewScene {
 
   /** Everyone side by side in a shallow arc. From eight on, a second row stands in the gaps. */
   private arrange() {
-    const n = this.order.length + (this.free ? 1 : 0)
+    const n = this.order.length
     const front = n > 7 ? Math.ceil((n + 1) / 2) : n
     const gap = n > 7 ? 2.1 : n > 4 ? 1.85 : 2.2
     const put = (i: number, to: THREE.Vector3) => {
@@ -266,11 +262,10 @@ export class CrewScene {
       const f = this.people.get(id)
       if (f) f.facing = put(i, f.spot) - 0.08
     })
-    if (this.free) put(this.order.length, this.free)
   }
 
   private span() {
-    const n = this.order.length + (this.free ? 1 : 0)
+    const n = this.order.length
     const front = n > 7 ? Math.ceil((n + 1) / 2) : Math.max(n, 3)
     return (front - 1) * (n > 7 ? 2.1 : n > 4 ? 1.85 : 2.2) + 2.6
   }
@@ -291,12 +286,12 @@ export class CrewScene {
       if (f.mood === 'fallen') return { eye: v(s.x * 0.9 - 0.7, s.y + 3.3, s.z + d), look: v(s.x, s.y + 0.75, s.z), shift }
       return { eye: v(s.x * 0.9 - 0.7, s.y + 1.75, s.z + d), look: v(s.x, s.y + 1.42, s.z), shift }
     }
-    const n = this.order.length + (this.free ? 1 : 0)
+    const n = this.order.length
     const d = Math.max(8.8, this.span() / (2 * tan * (w / h) * 0.9))
     return { eye: v(0, 1.55 + d * 0.12 + (n > 7 ? 1.7 : 0), d), look: v(0, 0.72 + d * 0.075, 0), shift }
   }
 
-  setPeople(list: Person[], withFree: boolean) {
+  setPeople(list: Person[]) {
     const ids = new Set(list.map((p) => p.id))
     for (const [id, f] of this.people) if (!ids.has(id)) f.leave()
     for (const p of list) {
@@ -310,10 +305,10 @@ export class CrewScene {
         this.glows.set(p.id, glow)
         this.scene.add(glow)
       }
+      f.dress(p.skin)
       f.set(p.mood, p.progress)
     }
     this.order = list.map((p) => p.id)
-    this.free = withFree ? (this.free ?? new THREE.Vector3()) : undefined
     this.arrange()
     this.wake()
   }
@@ -353,7 +348,7 @@ export class CrewScene {
     this.raf = 0
     if (document.hidden) return
     // Games need the graphics card more than this window does. In the background it only ticks over.
-    // Even in front, thirty frames are enough while clients run or nobody touches the launcher.
+    // Even in front, thirty frames are enough while games run or nobody touches the launcher.
     const gap = !this.focused ? 125 : this.busy || now - this.touched > 5000 ? 33 : 0
     if (now - this.last < gap - 4) {
       this.raf = requestAnimationFrame(this.frame)
@@ -384,7 +379,7 @@ export class CrewScene {
     this.camera.setViewOffset(w, h, -this.shot.shift * w, 0, w, h)
     this.camera.updateMatrixWorld()
 
-    // Where the pointer is, on a sheet of glass a few steps in front of the crew.
+    // Where the pointer is, on a sheet of glass a few steps in front of everyone.
     const ray = new THREE.Vector3(this.pointer.x, this.pointer.y, 0.5).unproject(this.camera).sub(this.camera.position).normalize()
     const depth = (this.camera.position.z * 0.45 - this.camera.position.z) / (ray.z || -1)
     if (depth > 0) this.gaze.copy(this.camera.position).addScaledVector(ray, depth)
@@ -408,11 +403,9 @@ export class CrewScene {
         this.glows.delete(id)
       }
     }
-    const marked = this.view === 'crew' ? this.people.get(this.hover ?? '') : undefined
+    const marked = this.view === 'play' ? this.people.get(this.hover ?? '') : undefined
     this.ring.visible = !!marked
     if (marked) this.ring.position.copy(marked.group.position).y += 0.025
-    this.place.visible = !!this.free && this.view === 'crew' && !this.selected
-    if (this.free) this.place.position.copy(this.free).y += 0.02
     const motes = this.motes.material as THREE.ShaderMaterial
     motes.uniforms.time!.value = this.time
 
@@ -435,15 +428,14 @@ export class CrewScene {
     const spots: Spot[] = this.order.flatMap((id) => {
       const f = this.people.get(id)
       if (!f) return []
-      const up = f.mood === 'sitting' ? CROWN - 0.55 : f.mood === 'fallen' ? 0.8 : CROWN
+      const up = f.mood === 'fallen' ? 0.8 : CROWN
       return [{ id, ...this.project(f.group.position, up) }]
     })
-    if (this.free) spots.push({ id: NEXT, ...this.project(this.free, 0.55) })
     this.onSpots(spots)
   }
 
   private under(x: number, y: number): string | undefined {
-    if (this.view !== 'crew') return undefined
+    if (this.view !== 'play') return undefined
     let best: { id: string; z: number } | undefined
     for (const id of this.order) {
       const f = this.people.get(id)

@@ -51,6 +51,7 @@ export function Block({ of, size = 40 }: { of: Pick<Instance, 'name' | 'loader'>
 
 /** Icons on a grid of eight by eight, drawn at twice that, so every pixel is sharp. */
 const ICONS = {
+  minus: '........ ........ ........ ######## ######## ........ ........ ........',
   plus: '...##... ...##... ...##... ######## ######## ...##... ...##... ...##...',
   close: '##....## ###..### .######. ..####.. ..####.. .######. ###..### ##....##',
   stop: '........ .######. .######. .######. .######. .######. .######. ........',
@@ -128,9 +129,9 @@ export function Field({ label, hint, children }: { label: string; hint?: ReactNo
   )
 }
 
-export function Select<T extends string>({ value, set, options, label }: { value: T; set: (v: T) => void; options: { value: T; label: string }[]; label?: string }) {
+export function Select<T extends string>({ value, set, options, label, className = '' }: { value: T; set: (v: T) => void; options: { value: T; label: string }[]; label?: string; className?: string }) {
   return (
-    <span className="select">
+    <span className={`select ${className}`}>
       <select value={value} aria-label={label} onChange={(e) => set(e.target.value as T)}>
         {options.map((o) => (
           <option key={o.value} value={o.value}>{o.label}</option>

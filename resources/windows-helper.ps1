@@ -18,6 +18,8 @@ Add-Type -Namespace Phobos -Name Win -MemberDefinition @'
 '@
 [void][Phobos.Win]::SetProcessDPIAware()
 
+$labelled = @{}
+
 function Find($id) { Get-Process -Id $id -ErrorAction SilentlyContinue }
 
 function Answer($q) {
@@ -29,8 +31,13 @@ function Answer($q) {
         if (-not $p) { continue }
         $h = $p.MainWindowHandle
         $label = if ($q.labels) { $q.labels."$id" } else { $null }
-        if ($label -and $h -ne [IntPtr]::Zero -and $p.MainWindowTitle -and -not $p.MainWindowTitle.StartsWith($label)) {
-          [void][Phobos.Win]::SetWindowText($h, "$label - $($p.MainWindowTitle)")
+        if ($label -and $h -ne [IntPtr]::Zero -and $p.MainWindowTitle -and -not $p.MainWindowTitle.StartsWith("$label - ")) {
+          # The label changes when somebody picks another alt or renames the game.
+          $title = $p.MainWindowTitle
+          $old = $labelled["$id"]
+          if ($old -and $title.StartsWith("$old - ")) { $title = $title.Substring($old.Length + 3) }
+          [void][Phobos.Win]::SetWindowText($h, "$label - $title")
+          $labelled["$id"] = $label
         }
         $list += @{ pid = $id; rss = $p.WorkingSet64; cpuMs = $p.TotalProcessorTime.TotalMilliseconds
           responding = ($h -eq [IntPtr]::Zero) -or $p.Responding; window = $h -ne [IntPtr]::Zero }

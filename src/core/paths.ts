@@ -12,7 +12,7 @@ export class Paths {
   get sessions() { return path.join(this.root, 'sessions') }
   get trash() { return path.join(this.root, 'trash') }
   instance(id: string) { return path.join(this.instances, id) }
-  /** The mod library. Games never open these files, so jars can be replaced while clients run. */
+  /** The mod library. Games never open these files, so jars can be replaced while games run. */
   mods(id: string) { return path.join(this.instance(id), 'mods') }
   mainDir(id: string) { return path.join(this.instance(id), 'minecraft') }
   clients(id: string) { return path.join(this.instance(id), 'clients') }

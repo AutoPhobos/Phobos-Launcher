@@ -2,33 +2,33 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Accounts } from './Accounts.tsx'
 import marsUrl from './assets/mars.webp?inline'
 import { Console } from './Console.tsx'
-import { AddTag, Dock, Inspector, Tag, useCrew, type Member } from './Crew.tsx'
 import { Instances } from './Instances.tsx'
-import { CrewScene, NEXT, type View } from './scene.ts'
+import { Dock, Inspector, Tag, useGames, type Game } from './Play.tsx'
+import { MoonScene, type View } from './scene.ts'
 import { SettingsView } from './SettingsView.tsx'
 import { skinOf } from './skin.ts'
 import { api, attempt, toasts, useApp, useCell } from './store.ts'
 import { IconButton, Player } from './ui.tsx'
 
 const VIEWS: { id: View; label: string }[] = [
-  { id: 'crew', label: 'Crew' },
+  { id: 'play', label: 'Play' },
   { id: 'instances', label: 'Instances' },
   { id: 'accounts', label: 'Accounts' },
   { id: 'settings', label: 'Settings' }
 ]
 
 /** The moon, everyone on it, and the name tags over their heads. */
-function Stage(p: { view: View; members: Member[]; add?: () => void; picked?: string; pick: (id?: string) => void; panel: number }) {
+function Stage(p: { view: View; games: Game[]; picked?: string; pick: (id?: string) => void; panel: number }) {
   const app = useApp()
   const canvas = useRef<HTMLCanvasElement>(null)
-  const scene = useRef<CrewScene>(undefined)
+  const scene = useRef<MoonScene>(undefined)
   const tags = useRef<HTMLUListElement>(null)
   const pick = useRef(p.pick)
   pick.current = p.pick
   const [flat, setFlat] = useState(false)
   useEffect(() => {
     try {
-      const s = new CrewScene(canvas.current!, p.view)
+      const s = new MoonScene(canvas.current!, p.view)
       s.onSpots = (spots) => {
         for (const { id, x, y } of spots) {
           const el = tags.current?.querySelector<HTMLElement>(`[data-id="${id}"]`)
@@ -40,7 +40,7 @@ function Stage(p: { view: View; members: Member[]; add?: () => void; picked?: st
       scene.current = s
       return () => s.dispose()
     } catch {
-      // No WebGL, for example over remote desktop. The crew then stands there as flat drawings.
+      // No WebGL, for example over remote desktop. The players then stand there as flat drawings.
       setFlat(true)
       return undefined
     }
@@ -49,26 +49,24 @@ function Stage(p: { view: View; members: Member[]; add?: () => void; picked?: st
   useEffect(() => scene.current?.select(p.picked, p.panel), [p.picked, p.panel])
   const reduced = useReducedMotion()
   useEffect(() => scene.current?.setCalm(app.settings.calmMotion || reduced), [app.settings.calmMotion, reduced])
-  const free = !!p.add
   useEffect(() => {
     let live = true
     void Promise.all(
-      p.members.map(async (m) => ({ id: m.id, mood: m.mood, progress: m.progress, skin: await skinOf(app.accounts.find((a) => a.id === m.accountId) ?? { name: m.name }) }))
-    ).then((list) => live && scene.current?.setPeople(list, free))
+      p.games.map(async (g) => ({ id: g.id, mood: g.mood, progress: g.progress, skin: await skinOf(g.player) }))
+    ).then((list) => live && scene.current?.setPeople(list))
     return () => void (live = false)
-  }, [p.members, app.accounts, free])
+  }, [p.games])
   return (
     <div className={`stage${flat ? ' flat' : ''}`} style={flat ? { backgroundImage: `linear-gradient(transparent 55%, #4a3d4c 55% 76%, #2c2232 76%), url(${marsUrl})` } : undefined}>
       <canvas ref={canvas} aria-hidden />
-      <ul ref={tags} className={`tags${p.view === 'crew' ? '' : ' away'}${p.picked ? ' focused' : ''}${p.members.length > 7 ? ' many' : ''}`}>
-        {p.members.map((m) => (
+      <ul ref={tags} className={`tags${p.view === 'play' ? '' : ' away'}${p.picked ? ' focused' : ''}${p.games.length > 7 ? ' many' : ''}`}>
+        {p.games.map((m) => (
           <li key={m.id} data-id={m.id}>
-            <Tag m={m} open={m.id === p.picked} pick={() => p.pick(m.id === p.picked ? undefined : m.id)} hover={(on) => scene.current?.setHover(on ? m.id : undefined)}>
-              {flat && <span className={`flat-player ${m.mood}`}><Player account={app.accounts.find((a) => a.id === m.accountId) ?? { name: m.name }} size={6} whole /></span>}
+            <Tag g={m} open={m.id === p.picked} pick={() => p.pick(m.id === p.picked ? undefined : m.id)} hover={(on) => scene.current?.setHover(on ? m.id : undefined)}>
+              {flat && <span className={`flat-player ${m.mood}`}><Player account={m.player} size={6} whole /></span>}
             </Tag>
           </li>
         ))}
-        {p.add && <li key={NEXT} data-id={NEXT}><AddTag add={p.add} /></li>}
       </ul>
     </div>
   )
@@ -112,14 +110,14 @@ function Jobs() {
 }
 
 export function App() {
-  const state = useCrew()
-  const [view, setView] = useState<View>('crew')
+  const state = useGames()
+  const [view, setView] = useState<View>('play')
   const [picked, pick] = useState<string>()
   const [log, setLog] = useState<string>()
   const messages = useCell(toasts)
   const width = useWidth()
   const closeLog = useCallback(() => setLog(undefined), [])
-  const m = view === 'crew' ? state.members.find((x) => x.id === picked) : undefined
+  const m = view === 'play' ? state.games.find((x) => x.id === picked) : undefined
   // The log belongs to whoever is picked.
   const shownLog = m && log && m.session?.id === log ? log : undefined
   const choose = useCallback((id?: string) => {
@@ -131,21 +129,21 @@ export function App() {
       const v = e.ctrlKey && !e.shiftKey && !e.altKey ? VIEWS[Number(e.key) - 1] : undefined
       if (v) setView(v.id)
       const typing = e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement
-      if (typing || document.querySelector('dialog[open]') || view !== 'crew' || shownLog) return
+      if (typing || document.querySelector('dialog[open]') || view !== 'play' || shownLog) return
       if (e.key === 'Escape') choose()
       const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0
-      if (step && state.members.length) {
-        const i = state.members.findIndex((x) => x.id === picked)
-        choose(state.members[(i < 0 ? (step > 0 ? 0 : -1) : i + step + state.members.length) % state.members.length]?.id ?? state.members.at(-1)!.id)
+      if (step && state.games.length) {
+        const i = state.games.findIndex((x) => x.id === picked)
+        choose(state.games[(i < 0 ? (step > 0 ? 0 : -1) : i + step + state.games.length) % state.games.length]?.id ?? state.games.at(-1)!.id)
       }
     }
     addEventListener('keydown', key)
     return () => removeEventListener('keydown', key)
-  }, [view, shownLog, state.members, picked, choose])
+  }, [view, shownLog, state.games, picked, choose])
   const panel = shownLog ? Math.round(Math.max(620, width * 0.62)) : m ? 392 : 0
   return (
     <div className={`app view-${view}${m ? ' has-panel' : ''}`} style={{ '--panel': `${panel}px` } as React.CSSProperties}>
-      <Stage view={view} members={state.members} add={state.ready && !m && state.members.length < 8 ? () => choose(state.add()) : undefined} picked={m?.id} pick={choose} panel={panel} />
+      <Stage view={view} games={state.games} picked={m?.id} pick={choose} panel={panel} />
       <header className="top">
         <h1>
           <svg viewBox="0 0 10 10" shapeRendering="crispEdges" aria-hidden>
@@ -161,14 +159,14 @@ export function App() {
           ))}
         </nav>
       </header>
-      {view === 'crew' && (
+      {view === 'play' && (
         <>
-          {!m && <Dock state={state} go={setView} picked={choose} add={state.members.length < 8 ? undefined : () => choose(state.add())} />}
-          {m && !shownLog && <Inspector key={m.id} m={m} state={state} close={() => choose()} openLog={setLog} go={setView} />}
+          {!m && <Dock state={state} go={setView} launched={choose} />}
+          {m && !shownLog && <Inspector key={m.id} g={m} state={state} close={() => choose()} openLog={setLog} go={setView} />}
           {shownLog && <Console key={shownLog} id={shownLog} close={closeLog} />}
         </>
       )}
-      {view === 'instances' && <Instances />}
+      {view === 'instances' && <Instances play={() => setView('play')} />}
       {view === 'accounts' && <Accounts />}
       {view === 'settings' && <SettingsView />}
       <div className="notices">

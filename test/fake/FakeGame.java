@@ -25,6 +25,10 @@ public class FakeGame {
             System.out.println("java.lang.OutOfMemoryError: Java heap space");
             System.exit(1);
         }
+        if (name.startsWith("Alt")) {
+            Thread.sleep(300);
+            say("Logged in as Kallisto");
+        }
         if (name.startsWith("Quit")) {
             Thread.sleep(300);
             System.exit(0);

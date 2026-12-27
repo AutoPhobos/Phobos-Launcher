@@ -64,7 +64,7 @@ async function reopen() {
   return e
 }
 const seats = (names: string[], instanceId: string, over = {}) =>
-  names.map((accountId) => ({ accountId, instanceId, server: '', lite: false, relaunch: false, ...over }))
+  names.map((accountId, slot) => ({ accountId, instanceId, slot, name: '', lite: false, relaunch: false, ...over }))
 async function until(check: () => boolean, what: string, ms = 30_000) {
   const end = Date.now() + ms
   while (!check()) {
@@ -199,6 +199,40 @@ describe('running several clients', () => {
     expect(e.state().sessions.at(-1)!.note).toContain('stays off')
   })
 
+  it('opens one account several times, fills up what is missing and follows alts', async () => {
+    const e = await start(['Alty'])
+    const i = await e.createInstance('X', '1.21.1', { kind: 'vanilla', version: '' })
+    const slot = { name: '', lite: false, relaunch: false }
+    await e.saveLineup({ instanceId: '', accountId: '', slots: [slot, { ...slot, name: 'Bot' }, slot] })
+    expect(e.state().lineup).toMatchObject({ instanceId: i.id, accountId: 'Alty' })
+    e.play([0, 1, 2, 7])
+    const up = () => e.state().sessions.filter((s) => s.phase === 'ready')
+    await until(() => up().length === 3, 'three games')
+    expect(up().map((s) => s.name)).toEqual(['Game 1', 'Bot', 'Game 3'])
+    expect(up().map((s) => path.basename(s.gameDir!))).toEqual(['minecraft', 'Game 2', 'Game 3'])
+    await until(() => up().every((s) => s.player === 'Kallisto'), 'the alt to show')
+    expect(up()[0]!.accountName).toBe('Alty')
+    // The second one goes, and only that one comes back, in its own folder.
+    const pids = up().map((s) => s.pid)
+    await e.stop(up()[1]!.id)
+    e.play([0, 1, 2])
+    await until(() => up().length === 3, 'the second game again')
+    const now = up().sort((a, b) => a.slot - b.slot)
+    expect([now[0]!.pid, now[2]!.pid]).toEqual([pids[0], pids[2]])
+    expect(path.basename(now[1]!.gameDir!)).toBe('Game 2')
+    expect(e.state().sessions).toHaveLength(3)
+    await e.saveLineup({ ...e.state().lineup, slots: [{ ...slot, name: 'Main' }, slot, slot] })
+    expect(e.state().sessions.find((s) => s.slot === 0)!.name).toBe('Main')
+  })
+
+  it('takes over the crew of version 1.0.0', async () => {
+    const seat = (accountId: string, enabled: boolean, lite: boolean) => ({ id: accountId, accountId, instanceId: 'i9', server: 'x', lite, relaunch: false, enabled })
+    await fs.writeFile(path.join(root, 'state.json'), JSON.stringify({ crews: [{ id: 'c', name: 'Main', seats: [seat('Bbb', true, false), seat('Aaa', true, true), seat('Ccc', false, true)] }], activeCrewId: 'c', settings: {} }))
+    const e = await start(['Aaa', 'Bbb'])
+    // That instance is not there, so nothing stands in for it yet.
+    expect(e.state().lineup).toEqual({ instanceId: '', accountId: 'Bbb', slots: [{ name: '', lite: false, relaunch: false }, { name: '', lite: true, relaunch: false }] })
+  })
+
   it('leaves games running when the launcher goes away, and finds them again', async () => {
     const first = await start(['Aaa', 'Bbb'])
     const i = await first.createInstance('X', '1.21.1', { kind: 'vanilla', version: '' })
@@ -229,7 +263,7 @@ describe.runIf(WIN)('windows on Windows', () => {
     const p = e.platform as WindowsPlatform
     const rect = (x: Session) => p.ask<Rect & { title: string }>('rect', { pid: x.pid })
     await until(() => s.every((x) => x.cpu !== undefined), 'processor use')
-    expect((await rect(s[0]!)).title).toBe('WinA - Minecraft 1.12.2')
+    expect((await rect(s[0]!)).title).toBe('Game 1 (WinA) - Minecraft 1.12.2')
     expect(await e.tile()).toBe(2)
     await sleep(300)
     const [a, b] = [await rect(s[0]!), await rect(s[1]!)]

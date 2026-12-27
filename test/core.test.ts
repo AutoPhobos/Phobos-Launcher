@@ -6,8 +6,8 @@ import * as path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { buildArgs, parseServer, splitArgs, type LaunchContext } from '../src/core/args.ts'
 import { Accounts, offlineUuid } from '../src/core/auth.ts'
-import { applyLite, chooseDir, liteOptions, prepareClientDir } from '../src/core/clients.ts'
-import { download } from '../src/core/download.ts'
+import { applyLite, chooseDir, liteOptions, prepareClientDir, shareAlts } from '../src/core/clients.ts'
+import { download, useFetch } from '../src/core/download.ts'
 import { exists, KeyedMutex, safeJoin, writeAtomic } from '../src/core/fsx.ts'
 import { diagnose, LogParser, milestones } from '../src/core/gamelog.ts'
 import { compareVersions, neoPrefix } from '../src/core/loaders.ts'
@@ -15,6 +15,7 @@ import { addMods, listMods, refreshLinks, syncMods, toggleMod } from '../src/cor
 import { Paths } from '../src/core/paths.ts'
 import { pingServer } from '../src/core/ping.ts'
 import { tileLayout } from '../src/core/platform.ts'
+import { Players } from '../src/core/players.ts'
 import { readPrism } from '../src/core/prism.ts'
 import { allowed, currentRepo, mavenPath, merge, type VersionJson } from '../src/core/versions.ts'
 import type { Instance } from '../src/shared/types.ts'
@@ -27,8 +28,8 @@ const instance = (over: Partial<Instance> = {}): Instance => ({
   id: 'i1', name: 'Test', mcVersion: '1.12.2', loader: { kind: 'forge', version: '1' }, memoryMb: 2048, jvmArgs: '', javaPath: '',
   width: 854, height: 480, settingsMode: 'mirror', links: [], createdAt: 0, playedMs: 0, ...over
 })
+
 const main = { id: 'a', name: 'Main', kind: 'microsoft' as const }
-const bot = { id: 'b', name: 'Bot', kind: 'microsoft' as const }
 
 describe('versions', () => {
   it('turns coordinates into repository paths', () => {
@@ -120,24 +121,50 @@ describe('launch arguments', () => {
 })
 
 describe('game folders', () => {
-  it('never gives two running clients the same folder', () => {
+  it('never gives two running games the same folder, and keeps lite ones out of the main one', () => {
     const p = new Paths(dir)
     const busy = new Set<string>()
-    for (const [acc, lite] of [[main, false], [bot, true], [bot, true], [main, false]] as const) {
-      const d = chooseDir(p, instance(), acc, lite, busy)
+    for (const [slot, lite] of [[0, false], [1, false], [1, true], [2, true], [0, true], [0, false]] as const) {
+      const d = chooseDir(p, 'i1', slot, lite, busy)
       expect(busy.has(d.dir)).toBe(false)
+      expect(d.isMain).toBe(busy.size === 0)
       busy.add(d.dir)
     }
-    expect(busy.size).toBe(4)
+    expect(chooseDir(p, 'i1', 0, true, new Set()).isMain).toBe(false)
+    // A game gets its own folder back even when the first one is not running.
+    expect(path.basename(chooseDir(p, 'i1', 1, false, new Set()).dir)).toBe('Game 2')
   })
-  it('keeps lite clients and foreign accounts out of the main folder', () => {
+  it('keeps alts that were added in any game', async () => {
     const p = new Paths(dir)
-    expect(chooseDir(p, instance(), bot, true, new Set()).isMain).toBe(false)
-    const own = instance({ settingsMode: 'own', homeAccountId: 'a' })
-    expect(chooseDir(p, own, bot, false, new Set()).isMain).toBe(false)
-    expect(chooseDir(p, own, main, false, new Set()).isMain).toBe(true)
-    // An offline name spelled like a real account must not land in that account's folder.
-    expect(chooseDir(p, own, { ...bot, kind: 'offline' }, false, new Set()).dir).not.toBe(chooseDir(p, own, bot, false, new Set()).dir)
+    const main = path.join(p.mainDir('i1'), 'client', 'accounts.json')
+    const two = { dir: path.join(p.clients('i1'), 'Game 2'), isMain: false }
+    const three = { dir: path.join(p.clients('i1'), 'Game 3'), isMain: false }
+    const alts = (d: { dir: string }) => path.join(d.dir, 'client', 'accounts.json')
+    const write = async (f: string, text: string, at: number) => {
+      await writeAtomic(f, text)
+      await fs.utimes(f, at, at)
+    }
+    const read = (f: string) => fs.readFile(f, 'utf8')
+    const launch = async (t: typeof two, over = {}) => {
+      await shareAlts(p, 'i1', t)
+      await prepareClientDir(p, instance(over), t)
+    }
+    await write(main, 'one', 1000)
+    await launch(two)
+    expect(await read(alts(two))).toBe('one')
+    // Added in the second game: the first and a third one get it too, also with separate settings.
+    await write(alts(two), 'one two', 2000)
+    await launch(three, { settingsMode: 'own' })
+    expect([await read(main), await read(alts(three))]).toEqual(['one two', 'one two'])
+    // Changed in two games at once: the later one counts and the other is set aside.
+    await write(alts(two), 'from two', 3000)
+    await write(main, 'from main', 4000)
+    await launch(two)
+    expect([await read(main), await read(alts(two))]).toEqual(['from main', 'from main'])
+    const kept = await fs.readdir(path.join(p.instance('i1'), 'alts-backup'))
+    expect(await Promise.all(kept.sort().map((f) => read(path.join(p.instance('i1'), 'alts-backup', f))))).toEqual(['one', 'from two'])
+    await launch(two)
+    expect(await fs.readdir(path.join(p.instance('i1'), 'alts-backup'))).toHaveLength(2)
   })
   it('copies settings each time or only once, and never worlds', async () => {
     const p = new Paths(dir)
@@ -309,5 +336,40 @@ describe('files and accounts', () => {
     expect(r.latencyMs).toBeGreaterThanOrEqual(0)
     expect((await pingServer('127.0.0.1:1')).ok).toBe(false)
     s.close()
+  })
+})
+
+describe('who is playing', () => {
+  it('reads it from the log, but not from chat', () => {
+    const who = (t: string) => milestones(t, 'forge', '1.12.2').player
+    expect(who('[minecraft/Minecraft]: Setting user: Deimos')).toBe('Deimos')
+    expect(who('[client]: Account is now Kallisto')).toBe('Kallisto')
+    expect(who('[minecraft/GuiNewChat]: [CHAT] <x> logged in as Notch')).toBeUndefined()
+    expect(who('Logged in as an administrator of things')).toBeUndefined()
+  })
+  it('finds a skin once and remembers it', async () => {
+    const asked: string[] = []
+    let down = true
+    const textures = Buffer.from(JSON.stringify({ textures: { SKIN: { url: 'http://textures.minecraft.net/texture/abc' } } })).toString('base64')
+    useFetch(async (url) => {
+      asked.push(String(url))
+      if (down) return new Response('', { status: 404 })
+      if (String(url).includes('/lookup/name/')) return Response.json({ id: 'f00', name: 'Kallisto' })
+      if (String(url).includes('/profile/f00')) return Response.json({ properties: [{ name: 'textures', value: textures }] })
+      return new Response('png')
+    })
+    try {
+      const file = path.join(dir, 'players.json')
+      const p = new Players(file)
+      expect(await p.skin('Kallisto')).toBeUndefined()
+      down = false
+      expect(await p.skin('kallisto')).toBe(`data:image/png;base64,${Buffer.from('png').toString('base64')}`)
+      expect(asked.at(-1)).toBe('https://textures.minecraft.net/texture/abc')
+      const n = asked.length
+      await new Players(file).skin('Kallisto')
+      expect(asked).toHaveLength(n)
+    } finally {
+      useFetch(fetch)
+    }
   })
 })

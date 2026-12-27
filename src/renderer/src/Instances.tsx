@@ -173,7 +173,7 @@ function Mods({ inst }: { inst: Instance }) {
         <Icon name="link" />
         <div>
           <strong>Link a build</strong>
-          <p className="hint">Point at your client’s jar or its <code>build/libs</code> folder. Every launch then uses the newest build, even while other clients are running.</p>
+          <p className="hint">Point at your client’s jar or its <code>build/libs</code> folder. Every launch then uses the newest build, even while other games are running.</p>
         </div>
         <Button onClick={() => act(() => api.linkBuild(inst.id, 'folder'))}>Link folder</Button>
         <Button onClick={() => act(() => api.linkBuild(inst.id, 'file'))}>Link jar</Button>
@@ -182,12 +182,9 @@ function Mods({ inst }: { inst: Instance }) {
   )
 }
 
-function Detail({ inst, picked }: { inst: Instance; picked: (id?: string) => void }) {
+function Detail({ inst, picked, play }: { inst: Instance; picked: (id?: string) => void; play: () => void }) {
   const app = useApp()
   const edit = (p: Parameters<typeof api.updateInstance>[1]) => void attempt(() => api.updateInstance(inst.id, p))
-  const [who, setWho] = useState('')
-  const [server, setServer] = useState('')
-  const account = app.accounts.find((a) => a.id === who) ?? app.accounts[0]
   const live = app.sessions.filter((s) => s.instanceId === inst.id && !DONE_PHASES.includes(s.phase))
   const loaders = useLoaderVersions(inst.loader.kind, inst.mcVersion)
   return (
@@ -200,18 +197,7 @@ function Detail({ inst, picked }: { inst: Instance; picked: (id?: string) => voi
           {inst.playedMs > 60000 && `, played ${duration(inst.playedMs)}`}
           {live.length > 0 && <span className="alive">, {live.length} up now</span>}
         </p>
-        <div className="play">
-          {account ? (
-            <>
-              <Select label="Account" value={account.id} set={setWho} options={app.accounts.map((a) => ({ value: a.id, label: a.name }))} />
-              <input value={server} onChange={(e) => setServer(e.target.value)} placeholder="Server, or empty for the main menu" aria-label="Server to join" spellCheck={false} />
-              <Button kind="main" onClick={() => void attempt(async () => {
-                await api.launch([{ accountId: account.id, instanceId: inst.id, server: server.trim(), lite: false, relaunch: false }])
-                toast(`Launching ${account.name}`)
-              })}>Launch</Button>
-            </>
-          ) : <p className="hint">Add an account to launch this instance.</p>}
-        </div>
+        <Button kind="main" onClick={() => void attempt(async () => { await api.saveLineup({ ...app.lineup, instanceId: inst.id }); play() })}>Play this</Button>
       </div>
 
       <Mods inst={inst} />
@@ -219,7 +205,7 @@ function Detail({ inst, picked }: { inst: Instance; picked: (id?: string) => voi
       <section>
         <h3>How it runs</h3>
         <div className="grid">
-          <Field label="Memory per client"><MemorySlider value={inst.memoryMb} totalMb={app.system.totalMemMb} commit={(memoryMb) => edit({ memoryMb })} /></Field>
+          <Field label="Memory per game"><MemorySlider value={inst.memoryMb} totalMb={app.system.totalMemMb} commit={(memoryMb) => edit({ memoryMb })} /></Field>
           <div className="field">
             <span>Window size</span>
             <div className="pair tight-pair">
@@ -247,22 +233,18 @@ function Detail({ inst, picked }: { inst: Instance; picked: (id?: string) => voi
       </section>
 
       <section>
-        <h3>When several clients run at once</h3>
+        <h3>When several games run at once</h3>
         <div className="choices">
           <button type="button" className={inst.settingsMode === 'mirror' ? 'on' : ''} aria-pressed={inst.settingsMode === 'mirror'} onClick={() => edit({ settingsMode: 'mirror' })}>
             <strong>Copy my settings</strong>
-            <span>Extra clients start with the options, keybinds and client config of the first one, every time.</span>
+            <span>Every game starts with the options, keybinds and client config of the first one.</span>
           </button>
           <button type="button" className={inst.settingsMode === 'own' ? 'on' : ''} aria-pressed={inst.settingsMode === 'own'} onClick={() => edit({ settingsMode: 'own' })}>
             <strong>Separate settings</strong>
-            <span>Every account keeps its own, starting from a copy of yours. Good for bots with another config.</span>
+            <span>Every game keeps its own, starting from a copy of the first one. Good for bots with another config.</span>
           </button>
         </div>
-        {inst.settingsMode === 'own' && app.accounts.length > 0 && (
-          <Field label="Account that uses the main game folder">
-            <Select value={inst.homeAccountId ?? ''} set={(id) => edit({ homeAccountId: id || undefined })} options={[{ value: '', label: 'Whoever launches first' }, ...app.accounts.map((a) => ({ value: a.id, label: a.name }))]} />
-          </Field>
-        )}
+        <p className="hint">Alts you add in one game are there in the others from their next launch, either way.</p>
       </section>
 
       <div className="detail-actions">
@@ -275,7 +257,7 @@ function Detail({ inst, picked }: { inst: Instance; picked: (id?: string) => voi
   )
 }
 
-export function Instances() {
+export function Instances({ play }: { play: () => void }) {
   const app = useApp()
   const [pick, setPick] = useState<string>()
   const [dialog, setDialog] = useState<'new' | 'prism'>()
@@ -305,15 +287,15 @@ export function Instances() {
         <Button icon="plus" onClick={() => setDialog('new')}>New instance</Button>
         <Button icon="save" onClick={() => setDialog('prism')}>Import from Prism</Button>
       </nav>
-      {inst ? <Detail key={inst.id} inst={inst} picked={setPick} /> : (
+      {inst ? <Detail key={inst.id} inst={inst} picked={setPick} play={play} /> : (
         <div className="detail welcome">
           <h2>Nothing installed yet</h2>
-          <p>An instance is one Minecraft version with its loader, mods and settings. You can run any number of clients from one.</p>
+          <p>An instance is one Minecraft version with its loader, mods and settings. You can open one several times.</p>
           <div>
             <Button kind="main" onClick={phobos}>Set up for the Phobos client</Button>
             <Button onClick={() => setDialog('prism')}>Import from Prism</Button>
           </div>
-          <p className="hint">Sets up Minecraft {CLIENT.mc} with Forge {CLIENT.loader.version} and its own Java 8, {gb(app.system.totalMemMb >= 24000 ? 3072 : 2048)} per client.</p>
+          <p className="hint">Sets up Minecraft {CLIENT.mc} with Forge {CLIENT.loader.version} and its own Java 8, {gb(app.system.totalMemMb >= 24000 ? 3072 : 2048)} per game.</p>
         </div>
       )}
       {dialog === 'new' && <NewInstance close={() => setDialog(undefined)} made={setPick} />}

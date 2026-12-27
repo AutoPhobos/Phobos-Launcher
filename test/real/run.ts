@@ -51,7 +51,7 @@ if (process.env.MESA_DLLS) {
   for (const f of ['opengl32.dll', 'libgallium_wgl.dll', 'libglapi.dll', 'dxil.dll'])
     await fs.copyFile(path.join(process.env.MESA_DLLS, f), path.join(bin, f)).catch(() => console.log('no', f))
 }
-const ids = engine.launch(names.map((n, i) => ({ accountId: n, instanceId: inst.id, server, lite: i > 0, relaunch: false })))
+const ids = engine.launch(names.map((n, i) => ({ accountId: n, instanceId: inst.id, slot: i, name: '', server, lite: i > 0, relaunch: false })))
 const mine = () => engine.state().sessions.filter((s) => ids.includes(s.id))
 const limit = Date.now() + 12 * 60_000
 while (Date.now() < limit && mine().some((s) => s.phase !== 'ready' && !DONE_PHASES.includes(s.phase))) await sleep(500)

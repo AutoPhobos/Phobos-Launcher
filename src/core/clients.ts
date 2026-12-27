@@ -1,6 +1,6 @@
 import * as fs from 'node:fs/promises'
 import * as path from 'node:path'
-import type { Account, Instance } from '../shared/types.ts'
+import type { Instance } from '../shared/types.ts'
 import { exists, patient } from './fsx.ts'
 import type { Paths } from './paths.ts'
 
@@ -19,23 +19,15 @@ export interface ClientDir {
 }
 
 /**
- * Picks the game folder for one client. Two running games never share one: that is what breaks options, logs
+ * Picks the game folder for one game. Two running games never share one: that is what breaks options, logs
  * and client configs when the same instance is started twice.
  */
-export function chooseDir(
-  p: Paths,
-  inst: Pick<Instance, 'id' | 'settingsMode' | 'homeAccountId'>,
-  account: Pick<Account, 'id' | 'name' | 'kind'>,
-  lite: boolean,
-  busy: ReadonlySet<string>
-): ClientDir {
-  const main = p.mainDir(inst.id)
-  const mayUseMain = inst.settingsMode === 'mirror' || !inst.homeAccountId || inst.homeAccountId === account.id
-  if (!lite && mayUseMain && !busy.has(main)) return { dir: main, isMain: true }
-  // An offline name and a real account can be spelled the same.
-  const base = account.name + (account.kind === 'offline' ? ' (offline)' : '')
+export function chooseDir(p: Paths, instanceId: string, slot: number, lite: boolean, busy: ReadonlySet<string>): ClientDir {
+  const main = p.mainDir(instanceId)
+  // Lite settings would otherwise end up in everybody's options.
+  if (slot === 0 && !lite && !busy.has(main)) return { dir: main, isMain: true }
   for (let n = 1; ; n++) {
-    const dir = path.join(p.clients(inst.id), n === 1 ? base : `${base} ${n}`)
+    const dir = path.join(p.clients(instanceId), `Game ${slot + 1}${n === 1 ? '' : ` (${n})`}`)
     if (!busy.has(dir)) return { dir, isMain: false }
   }
 }
@@ -60,7 +52,55 @@ async function copyTree(from: string, to: string): Promise<void> {
   }
 }
 
-/** Gets an extra client's folder ready, with settings from the main one. */
+/** The files where clients keep the alts that were added in the game. */
+const ALT_FILE = /^(alts?|accounts?)([-_ ]?(list|manager))?\.(dat|json|txt|cfg|db)$/i
+const KEEP_OLD = 10
+
+async function altFiles(dir: string, sub = '', depth = 0): Promise<string[]> {
+  const list = await fs.readdir(path.join(dir, sub), { withFileTypes: true }).catch(() => [])
+  const found = list.filter((f) => f.isFile() && ALT_FILE.test(f.name)).map((f) => path.join(sub, f.name))
+  if (depth < 2)
+    for (const f of list) if (f.isDirectory() && (depth || !PRIVATE.has(f.name))) found.push(...(await altFiles(dir, path.join(sub, f.name), depth + 1)))
+  return found
+}
+
+/**
+ * Brings the alts from whichever game changed them last back to the main folder, and from there to the game that is
+ * about to start. Without it, an alt added in the second game would be gone at the next launch. The files are often
+ * encrypted, so they cannot be merged: versions that get replaced are kept in `alts-backup`.
+ */
+export async function shareAlts(p: Paths, instanceId: string, target: ClientDir) {
+  const main = p.mainDir(instanceId)
+  const others = (await fs.readdir(p.clients(instanceId)).catch(() => [])).map((f) => path.join(p.clients(instanceId), f))
+  const names = new Set((await Promise.all([main, ...others].map((d) => altFiles(d)))).flat())
+  const time = async (f: string) => (await fs.stat(f).catch(() => undefined))?.mtimeMs ?? 0
+  for (const name of names) {
+    const keep = path.join(p.instance(instanceId), 'alts-backup')
+    const label = name.replaceAll(/[\\/]/g, '_')
+    const put = async (from: string, to: string) => {
+      const [a, b] = [await time(from), await time(to)]
+      if (!a || a === b) return
+      if (b) {
+        // Copies keep their time, so every version is set aside only once.
+        await fs.mkdir(keep, { recursive: true })
+        await fs.copyFile(to, path.join(keep, `${Math.round(b)} ${label}`))
+        const old = (await fs.readdir(keep)).filter((f) => f.endsWith(` ${label}`)).sort()
+        for (const f of old.slice(0, -KEEP_OLD)) await fs.rm(path.join(keep, f), { force: true })
+      }
+      await fs.mkdir(path.dirname(to), { recursive: true })
+      const part = `${to}.part`
+      await fs.copyFile(from, part)
+      await fs.utimes(part, new Date(), new Date(a))
+      await patient(() => fs.rename(part, to), 4)
+    }
+    let newest = path.join(main, name)
+    for (const d of others) if ((await time(path.join(d, name))) > (await time(newest)) + 1) newest = path.join(d, name)
+    if (newest !== path.join(main, name)) await put(newest, path.join(main, name))
+    if (!target.isMain) await put(path.join(main, name), path.join(target.dir, name))
+  }
+}
+
+/** Gets an extra game's folder ready, with settings from the main one. */
 export async function prepareClientDir(p: Paths, inst: Instance, target: ClientDir) {
   const main = p.mainDir(inst.id)
   await fs.mkdir(main, { recursive: true })
