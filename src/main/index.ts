@@ -20,6 +20,8 @@ const resources = app.isPackaged ? process.resourcesPath : path.join(app.getAppP
 const ICON = path.join(resources, 'icon.png')
 
 if (process.env.PHOBOS_HOME) app.setPath('userData', process.env.PHOBOS_HOME)
+// Otherwise Chromium fetches a spell check dictionary from Google for every session.
+app.on('session-created', (s) => s.setSpellCheckerEnabled(false))
 if (!app.requestSingleInstanceLock()) app.quit()
 else void main()
 
