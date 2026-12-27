@@ -37,6 +37,8 @@ export class Updates {
     u.autoDownload = !opts.portable
     u.autoInstallOnAppQuit = !opts.portable
     u.disableWebInstaller = true
+    // It would send GitHub a random number that stays the same for this computer. Everybody gets the same one instead.
+    u.requestHeaders = { 'x-user-staging-id': '00000000-0000-0000-0000-000000000000' }
     u.on('update-available', ({ version }) => {
       if (opts.portable) return this.set({ phase: 'manual', version })
       // It was installed at an earlier opening, yet this is still the old version. Trying forever would lock everybody out.

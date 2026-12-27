@@ -3,6 +3,7 @@ import * as fs from 'node:fs/promises'
 import * as path from 'node:path'
 import updater from 'electron-updater'
 import type { Api, Events } from '../shared/api.ts'
+import { CONTACT } from '../shared/about.ts'
 import { DONE_PHASES, LIVE_PHASES } from '../shared/types.ts'
 import { useFetch } from '../core/download.ts'
 import { Engine } from '../core/engine.ts'
@@ -22,8 +23,11 @@ const resources = app.isPackaged ? process.resourcesPath : path.join(app.getAppP
 const ICON = path.join(resources, 'icon.png')
 
 if (process.env.PHOBOS_HOME) app.setPath('userData', process.env.PHOBOS_HOME)
-// Otherwise Chromium fetches a spell check dictionary from Google for every session.
-app.on('session-created', (s) => s.setSpellCheckerEnabled(false))
+// Otherwise Chromium fetches a spell check dictionary from Google for every session. Turning it off alone is too late.
+app.on('session-created', (s) => {
+  s.setSpellCheckerLanguages([])
+  s.setSpellCheckerEnabled(false)
+})
 if (!app.requestSingleInstanceLock()) app.quit()
 else void main()
 
@@ -269,6 +273,7 @@ function api(): Api {
     async openFolder(kind, id = '') {
       const dir =
         kind === 'data' ? paths.root
+        : kind === 'licenses' ? (app.isPackaged ? path.join(resources, 'licenses') : path.join(app.getAppPath(), 'out', 'licenses'))
         : kind === 'client' ? engine.state().sessions.find((s) => s.id === id)?.gameDir
         : kind === 'mods' ? paths.mods(engine.instance(id).id)
         : kind === 'game' ? paths.mainDir(engine.instance(id).id)
@@ -278,7 +283,7 @@ function api(): Api {
       if (problem) throw new Error(problem)
     },
     openUrl: async (url) => {
-      if (/^https:\/\//.test(url)) await shell.openExternal(url)
+      if (/^https:\/\//.test(url) || url === `mailto:${CONTACT}`) await shell.openExternal(url)
     }
   }
 }

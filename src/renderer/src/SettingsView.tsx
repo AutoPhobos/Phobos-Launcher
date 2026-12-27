@@ -1,3 +1,4 @@
+import { CONTACT, DISCLAIMER, PUBLISHER, REPOSITORY } from '../../shared/about.ts'
 import type { Settings, UpdateState } from '../../shared/types.ts'
 import { api, attempt, update, useApp, useCell } from './store.ts'
 import { Button, Field, MemorySlider, NumberInput, Switch, TextInput } from './ui.tsx'
@@ -73,8 +74,16 @@ export function SettingsView() {
         </Field>
       </section>
       <section className="about">
-        <Button icon="folder" onClick={() => void attempt(() => api.openFolder('data'))}>Open data folder</Button>
-        <p className="hint">Phobos Launcher {app.system.appVersion}. Not affiliated with Mojang or Microsoft. Mars is made from Viking and Mars Global Surveyor data, NASA/JPL/USGS.</p>
+        <h3>About</h3>
+        <p className="disclaimer">{DISCLAIMER}</p>
+        <p>Phobos Launcher {app.system.appVersion}. {PUBLISHER} makes and publishes it and is responsible for it, not Mojang or Microsoft. Write to <button type="button" className="link" onClick={() => void attempt(() => api.openUrl(`mailto:${CONTACT}`))}>{CONTACT}</button> with questions or problems.</p>
+        <p className="hint">Copyright © 2026 {PUBLISHER}. Free software under the GNU General Public License, version 3, without any warranty. Mars is made from Viking and Mars Global Surveyor data, NASA/JPL/USGS.</p>
+        <div className="buttons">
+          <Button onClick={() => void attempt(() => api.openUrl(`${REPOSITORY}/blob/main/PRIVACY.md`))}>Privacy policy</Button>
+          <Button onClick={() => void attempt(() => api.openUrl(REPOSITORY))}>Source code</Button>
+          <Button icon="folder" onClick={() => void attempt(() => api.openFolder('licenses'))}>Licenses</Button>
+          <Button icon="folder" onClick={() => void attempt(() => api.openFolder('data'))}>Data folder</Button>
+        </div>
       </section>
     </main>
   )

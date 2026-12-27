@@ -6,7 +6,7 @@ import type {
 export type InstanceEdit = Partial<
   Pick<Instance, 'name' | 'memoryMb' | 'jvmArgs' | 'javaPath' | 'width' | 'height' | 'settingsMode' | 'loader' | 'mcVersion'>
 >
-export type FolderKind = 'instance' | 'mods' | 'game' | 'client' | 'data'
+export type FolderKind = 'instance' | 'mods' | 'game' | 'client' | 'data' | 'licenses'
 
 /** Everything the interface can ask the main process to do. */
 export interface Api {

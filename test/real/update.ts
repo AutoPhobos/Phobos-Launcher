@@ -25,9 +25,11 @@ const ps = (script: string) => execFileSync('powershell.exe', ['-NoProfile', '-C
 const wanted = /^version: (.+)$/m.exec(fs.readFileSync(path.join(newDir, 'latest.yml'), 'utf8'))![1]!.trim()
 const asked: string[] = []
 let released = false
+let identified = false
 const server = createServer((req, res) => {
   const name = decodeURIComponent(new URL(req.url!, 'http://x').pathname.slice(1))
   asked.push(name)
+  if (/[1-9a-f]/.test(String(req.headers['x-user-staging-id'] ?? ''))) identified = true
   const file = path.join(newDir, path.basename(name))
   if (!released || !fs.existsSync(file)) return void res.writeHead(404).end()
   res.writeHead(200, { 'content-length': fs.statSync(file).size })
@@ -131,6 +133,7 @@ try {
   await sleep(4000)
   if (launcherPids()) throw new Error('It opened again although it was closed')
   console.log('closing: now', version(), 'and closed')
+  if (identified) throw new Error('It sent an id of this computer')
   console.log('asked for', [...new Set(asked)].join(', '))
 } finally {
   game.kill()

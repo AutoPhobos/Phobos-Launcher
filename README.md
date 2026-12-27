@@ -1,6 +1,8 @@
 # Phobos Launcher
 
-A Minecraft launcher built for opening the same game several times, designed for anarchy servers.
+> **NOT AN OFFICIAL MINECRAFT PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR MICROSOFT.**
+
+An unofficial Minecraft launcher built for opening the same game several times, designed for anarchy servers.
 
 ![Four games on Phobos: two are running with different alts, one is loading and one waits](docs/play.webp)
 
@@ -84,3 +86,19 @@ npm run dist:win   # Windows installer and portable exe
 `src/core` does the launching and knows nothing about Electron, `src/main` is the desktop shell, and `src/renderer` is the interface. `test/real/run.ts` launches real Minecraft clients. CI runs it with three games on Windows for every push.
 
 `tools/mars.py` drew the picture of Mars from public domain data: Viking colours and Mars Global Surveyor heights, NASA/JPL/USGS.
+
+## Publisher and contact
+
+Phobos Launcher is made and published by AutoPhobos, who is responsible for it. Mojang and Microsoft are not. Questions, problems and privacy requests: [simon.mayer@thmr.de](mailto:simon.mayer@thmr.de). You can also report a bug in the [issues](../../issues), which are public.
+
+You need your own copy of Minecraft: Java Edition. The launcher downloads the game from Mojang's servers and does not contain any of it. Minecraft is a trademark of Microsoft.
+
+## Privacy
+
+AutoPhobos receives nothing from the launcher. The [privacy policy](PRIVACY.md) lists what it stores on your computer and which servers it talks to.
+
+## License
+
+Copyright © 2026 AutoPhobos. Phobos Launcher is free software under the [GNU General Public License, version 3](LICENSE). You may use, change and share it. If you share it or your own version of it, the source code has to be available under the same license. It comes without any warranty.
+
+The packages, fonts and images of others in it keep their own licenses. They come with the launcher, under Settings, "Licenses".

@@ -7,6 +7,7 @@ import { Dock, Inspector, Tag, useGames, type Game } from './Play.tsx'
 import { MoonScene, type View } from './scene.ts'
 import { SettingsView } from './SettingsView.tsx'
 import { skinOf } from './skin.ts'
+import { DISCLAIMER } from '../../shared/about.ts'
 import type { UpdateState } from '../../shared/types.ts'
 import { api, attempt, toasts, update, useApp, useCell } from './store.ts'
 import { Button, IconButton, Player } from './ui.tsx'
@@ -178,6 +179,7 @@ export function App() {
       <div className="app view-play is-opening">
         <Stage view="play" games={state.games} pick={choose} panel={0} />
         <Opening u={u} />
+        <p className="legal">{DISCLAIMER}</p>
       </div>
     )
   }
@@ -203,6 +205,7 @@ export function App() {
       {view === 'play' && (
         <>
           {!m && <Dock state={state} go={setView} launched={choose} />}
+          {!m && <p className="legal">{DISCLAIMER}</p>}
           {m && !shownLog && <Inspector key={m.id} g={m} state={state} close={() => choose()} openLog={setLog} go={setView} />}
           {shownLog && <Console key={shownLog} id={shownLog} close={closeLog} />}
         </>
