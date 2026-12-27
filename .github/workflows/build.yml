@@ -61,6 +61,10 @@ jobs:
   update-on-windows:
     runs-on: windows-latest
     timeout-minutes: 25
+    # PowerShell would split -c.directories.output in two.
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
