@@ -1,0 +1,56 @@
+import type { Settings } from '../../shared/types.ts'
+import { api, attempt, useApp } from './store.ts'
+import { Button, Field, MemorySlider, NumberInput, Switch, TextInput } from './ui.tsx'
+
+export function SettingsView() {
+  const app = useApp()
+  const s = app.settings
+  const set = (p: Partial<Settings>) => void attempt(() => api.updateSettings(p))
+  return (
+    <main className="page settings">
+      <h2>Settings</h2>
+      <section>
+        <h3>Launching a crew</h3>
+        <div className="choices">
+          <button type="button" className={s.stagger === 'ready' ? 'on' : ''} aria-pressed={s.stagger === 'ready'} onClick={() => set({ stagger: 'ready' })}>
+            <strong>One after another</strong>
+            <span>The next client starts when the one before has finished loading. The most reliable way.</span>
+          </button>
+          <button type="button" className={s.stagger === 'delay' ? 'on' : ''} aria-pressed={s.stagger === 'delay'} onClick={() => set({ stagger: 'delay' })}>
+            <strong>By the clock</strong>
+            <span>The next client starts after a fixed time. Faster if your processor can load several at once.</span>
+          </button>
+        </div>
+        {s.stagger === 'delay' && <Field label="Time between clients"><NumberInput value={s.staggerSeconds} commit={(staggerSeconds) => set({ staggerSeconds })} unit="seconds" /></Field>}
+        {app.system.canArrangeWindows && <>
+          <Switch label="Arrange the windows in a grid when everyone is up" on={s.tileAfterLaunch} set={(tileAfterLaunch) => set({ tileAfterLaunch })} />
+          <Switch label="Put the account name in each window title" on={s.labelWindows} set={(labelWindows) => set({ labelWindows })} />
+        </>}
+        <Switch label="Keep clients running when you switch windows" hint="Turns off “pause on lost focus”, so a client does not drop into its menu when you click another one." on={s.runUnfocused} set={(runUnfocused) => set({ runUnfocused })} />
+      </section>
+      <section>
+        <h3>Lite clients</h3>
+        <div className="grid">
+          <Field label="Memory"><MemorySlider value={s.liteMemoryMb} totalMb={Math.min(app.system.totalMemMb, 5461)} commit={(liteMemoryMb) => set({ liteMemoryMb })} /></Field>
+          <Field label="Frame rate"><NumberInput value={s.liteFps} commit={(liteFps) => set({ liteFps })} unit="FPS" /></Field>
+        </div>
+      </section>
+      <section>
+        <h3>This launcher</h3>
+        <Switch label="Stay in the tray while clients run" hint="Clients keep running when the launcher closes either way. In the tray it can still restart crashed ones." on={s.keepInTray} set={(keepInTray) => set({ keepInTray })} />
+        <Switch label="Calm motion" hint="Holds the moon still and stops the orbit animation." on={s.calmMotion} set={(calmMotion) => set({ calmMotion })} />
+        <Field label="Downloads at the same time"><NumberInput value={s.downloadConcurrency} commit={(downloadConcurrency) => set({ downloadConcurrency })} unit="files" /></Field>
+      </section>
+      <section>
+        <h3>Your own Azure app</h3>
+        <Field label="Application (client) ID" hint="Optional. Sign-in then uses your app and a code in your browser. Microsoft has to approve the app for Minecraft first.">
+          <TextInput mono value={s.azureClientId} placeholder="00000000-0000-0000-0000-000000000000" commit={(v) => set({ azureClientId: v.trim() })} />
+        </Field>
+      </section>
+      <section className="about">
+        <Button icon="folder" onClick={() => void attempt(() => api.openFolder('data'))}>Open data folder</Button>
+        <p className="hint">Phobos Launcher {app.system.appVersion}. Not affiliated with Mojang or Microsoft.</p>
+      </section>
+    </main>
+  )
+}
